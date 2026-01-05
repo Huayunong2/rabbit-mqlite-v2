@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package MQ;
+
+// 交换机类型枚举
+enum ExchangeType
+{
+    UNKNOWTYPE = 0;  // 未知类型
+    DIRECT = 1;      // 直接路由类型：根据routing_key精确匹配
+    FANOUT = 2;      // 广播类型：发送到所有绑定的队列，忽略routing_key
+    TOPIC = 3;       // 主题类型：根据routing_key的模式匹配
+};
+
+// 消息持久化模式枚举
+enum DeliveryMode 
+{
+    UNKNOWMODE = 0;  // 未知模式
+    UNDURABLE = 1;   // 非持久化：消息仅存储在内存中，服务器重启后丢失
+    DURABLE = 2;     // 持久化：消息存储在磁盘中，服务器重启后仍存在
+};
+
+// 消息基本属性
+message BasicProperties 
+{
+    string id = 1;                      // 消息唯一标识符
+    DeliveryMode delivery_mode = 2;     // 消息持久化模式
+    string routing_key = 3;             // 路由键：用于消息路由匹配
+};
+
+// 消息结构体
+message Message
+{
+    // 消息负载（嵌套消息）
+    message Payload {
+        BasicProperties properties = 1;  // 消息属性（ID、持久化模式、路由键等）
+        string body = 2;                 // 消息体内容
+        string valid = 3;                // 有效性标志："1"表示有效，"0"表示无效（用于标记删除）
+    };
+    Payload payload = 1;  // 消息负载内容
+    uint32 offset = 2;    // 消息在文件中的偏移量（用于持久化存储）
+    uint32 length = 3;    // 消息长度（字节数）
+};

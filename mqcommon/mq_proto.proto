@@ -1,0 +1,118 @@
+syntax = "proto3";
+package MQ;
+
+import "mq_msg.proto";
+
+// 信道的打开请求
+message openChannelRequest{
+    string rid = 1;  // 请求ID（Request ID），用于匹配请求和响应
+    string cid = 2;  // 信道ID（Channel ID），用于标识信道
+};
+
+// 信道的关闭请求
+message closeChannelRequest{
+    string rid = 1;  // 请求ID
+    string cid = 2;  // 信道ID
+};
+
+// 交换机的声明请求
+message declareExchangeRequest{
+    string rid = 1;                    // 请求ID
+    string cid = 2;                    // 信道ID
+    string exchange_name = 3;          // 交换机名称
+    ExchangeType exchange_type = 4;    // 交换机类型（DIRECT/FANOUT/TOPIC）
+    bool durable = 5;                  // 是否持久化：true表示服务器重启后交换机仍然存在
+    bool auto_delete = 6;              // 是否自动删除：true表示当没有队列绑定时自动删除
+    map<string, string> args = 7;      // 附加参数（键值对形式）
+};
+
+// 交换机的删除请求
+message deleteExchangeRequest{
+    string rid = 1;           // 请求ID
+    string cid = 2;           // 信道ID
+    string exchange_name = 3; // 要删除的交换机名称
+};
+
+// 队列的声明请求
+message declareQueueRequest{
+    string rid = 1;                    // 请求ID
+    string cid = 2;                    // 信道ID
+    string queue_name = 3;             // 队列名称
+    bool exclusive = 4;                // 是否独占：true表示该队列只能被当前连接使用
+    bool durable = 5;                  // 是否持久化：true表示服务器重启后队列仍然存在
+    bool auto_delete = 6;              // 是否自动删除：true表示当没有消费者时自动删除
+    map<string, string> args = 7;      // 附加参数（键值对形式）
+};
+
+// 队列的删除请求
+message deleteQueueRequest{
+    string rid = 1;          // 请求ID
+    string cid = 2;          // 信道ID
+    string queue_name = 3;   // 要删除的队列名称
+};
+
+// 队列与交换机的绑定请求
+message queueBindRequest{
+    string rid = 1;           // 请求ID
+    string cid = 2;           // 信道ID
+    string exchange_name = 3; // 交换机名称
+    string queue_name = 4;    // 队列名称
+    string binding_key = 5;   // 绑定键：用于消息路由匹配
+};
+
+// 队列与交换机的解绑请求
+message queueUnBindRequest{
+    string rid = 1;           // 请求ID
+    string cid = 2;           // 信道ID
+    string exchange_name = 3; // 交换机名称
+    string queue_name = 4;    // 队列名称
+};
+
+// 消息发布请求
+message basicPublishRequest {
+    string rid = 1;                    // 请求ID
+    string cid = 2;                    // 信道ID
+    string exchange_name = 3;          // 目标交换机名称
+    string body = 4;                   // 消息体内容
+    BasicProperties properties = 5;    // 消息属性（ID、持久化模式、路由键等）
+};
+
+// 消息确认请求（消费者确认已处理消息）
+message basicAckRequest {
+    string rid = 1;          // 请求ID
+    string cid = 2;          // 信道ID
+    string queue_name = 3;   // 队列名称
+    string message_id = 4;   // 要确认的消息ID
+};
+
+// 消息消费订阅请求
+message basicConsumeRequest {
+    string rid = 1;          // 请求ID
+    string cid = 2;          // 信道ID
+    string consumer_tag = 3; // 消费者标签：用于标识消费者
+    string queue_name = 4;   // 要订阅的队列名称
+    bool auto_ack = 5;       // 是否自动确认：true表示消息送达后自动确认，false需要手动发送basicAckRequest
+};
+
+// 取消消息消费订阅请求
+message basicCancelRequest {
+    string rid = 1;          // 请求ID
+    string cid = 2;          // 信道ID
+    string consumer_tag = 3; // 消费者标签
+    string queue_name = 4;   // 队列名称
+};
+
+// 消息消费响应（服务器推送消息给消费者）
+message basicConsumeResponse {
+    string cid = 1;                   // 信道ID
+    string consumer_tag = 2;          // 消费者标签
+    string body = 3;                  // 消息体内容
+    BasicProperties properties = 4;   // 消息属性（ID、持久化模式、路由键等）
+};
+
+// 通用响应消息
+message basicCommonResponse {
+    string rid = 1;  // 请求ID：对应请求消息中的rid
+    string cid = 2;  // 信道ID
+    bool ok = 3;     // 操作是否成功：true表示成功，false表示失败
+}

@@ -1,0 +1,90 @@
+# 编译生成的文件
+*.o
+*.so
+*.exe
+*.out
+# 注意：*.a 文件在下面单独处理，允许 mqthird/lib/*.a 被提交
+
+# 可执行文件
+mq_server
+public_client
+consume_client
+storage_benchmark_test
+benchmark_test
+qps_test
+mq_connectiontest
+mq_channeltest
+mq_consumertest
+dict_server
+dict_client
+client
+server
+main
+async
+assert
+
+# 数据库文件
+*.db
+*.sqlite
+*.sqlite3
+
+# 测试报告和数据
+storage_comparison_report.txt
+storage_comparison_data.csv
+
+# 日志文件
+*.log
+
+# 压缩包
+*.zip
+*.tar.gz
+*.tar
+*.rar
+*.7z
+
+# 临时文件
+*.swp
+*.swo
+*~
+.DS_Store
+.vscode/
+.idea/
+
+# 数据目录（运行时生成）
+mqserver/data/
+mqclient/data/
+
+# 备份文件
+*.bak
+*.backup
+
+# 协议缓冲区生成的文件
+# 注意：mqcommon/*.pb.cc 和 mqcommon/*.pb.h 需要保留在仓库中，以便直接编译
+# 如果需要重新生成，运行: protoc --cpp_out=. mqcommon/*.proto
+# 允许 mqcommon 目录中的 protobuf 生成文件
+!mqcommon/*.pb.cc
+!mqcommon/*.pb.h
+# 其他目录的 protobuf 生成文件仍然忽略
+*.pb.cc
+!mqcommon/*.pb.cc
+*.pb.h
+!mqcommon/*.pb.h
+
+# CMake 生成的文件
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile.cmake
+
+# 第三方库编译产物
+# 注意：mqthird/lib/*.a 文件需要保留在仓库中，以便用户可以直接编译项目
+# 如果需要重新编译 muduo 库，运行: cd mqthird/muduo && make
+# 允许 mqthird/lib 目录中的库文件
+!mqthird/lib/
+!mqthird/lib/*.a
+mqthird/bin/
+
+# 其他目录的 .a 文件仍然忽略
+*.a
+!mqthird/lib/*.a
+

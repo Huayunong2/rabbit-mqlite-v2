@@ -8,6 +8,7 @@
 #include "muduo/net/TcpClient.h"
 #include "muduo/net/EventLoopThread.h"
 #include "muduo/base/CountDownLatch.h"
+#include <atomic>
 
 #include "mq_channel.hpp"
 #include "mq_worker.hpp"
@@ -56,6 +57,58 @@ namespace MQ
         {
             channel->closeChannel();
             _channel_manager->remove(channel->cid());
+        }
+        
+        // 关闭连接（在析构前调用，确保TcpClient正确关闭）
+        // 注意：必须在EventLoop线程还在运行时调用
+        void disconnect()
+        {
+            // 防止重复调用
+            bool expected = false;
+            if (!_disconnected.compare_exchange_strong(expected, true))
+            {
+                return;  // 已经断开过了
+            }
+            
+            // 简化断开逻辑：直接调用disconnect，Muduo会处理线程安全问题
+            // 注意：disconnect()应该在EventLoop线程中调用，但Muduo内部会处理
+            try {
+                // 先关闭连接（如果还连接着）
+                muduo::net::TcpConnectionPtr conn = _conn;
+                if (conn && conn->connected())
+                {
+                    // shutdown需要在EventLoop线程中执行
+                    muduo::net::EventLoop* loop = _client.getLoop();
+                    if (loop)
+                    {
+                        // 使用runInLoop确保在正确的线程中执行
+                        // 注意：这里不捕获this，而是捕获conn的副本
+                        loop->runInLoop([conn]() {
+                            if (conn && conn->connected())
+                            {
+                                conn->shutdown();
+                            }
+                        });
+                    }
+                }
+                
+                // disconnect()会处理连接关闭，Muduo内部会确保线程安全
+                _client.disconnect();
+                
+                // 等待连接关闭完成
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            } catch (...) {
+                // 忽略所有错误，避免崩溃
+            }
+        }
+        
+        // 析构函数
+        // 注意：不要在析构函数中调用disconnect，因为EventLoop可能已经停止
+        // 应该在测试代码中显式调用disconnect
+        ~Connection()
+        {
+            // 不调用disconnect，让TcpClient自然析构
+            // Muduo的TcpClient析构函数会处理连接关闭
         }
 
     private:
@@ -113,6 +166,7 @@ namespace MQ
 
         AsyncWorker::ptr _worker;
         ChannelManager::ptr _channel_manager;
+        std::atomic<bool> _disconnected{false};  // 标记是否已断开连接
     };
 }
 

@@ -1,5 +1,5 @@
-.PHONY:public_client consume_client storage_benchmark_test
-all: public_client consume_client storage_benchmark_test
+.PHONY:public_client consume_client storage_benchmark_test mq_qps_test
+all: public_client consume_client storage_benchmark_test mq_qps_test
 public_client:public_client.cc ../mqcommon/mq_msg.pb.cc ../mqcommon/mq_proto.pb.cc ../mqthird/muduo/protoc/codec.cc
 	g++ -I../mqthird -L../mqthird/lib -o $@ $^ -std=c++14 -lprotobuf -pthread -lmuduo_net -lmuduo_base -lz
 
@@ -18,6 +18,10 @@ storage_benchmark_test:storage_benchmark_test.cc
 storage_benchmark_test_redis:storage_benchmark_test.cc
 	g++ -I../mqthird -DENABLE_REDIS -o storage_benchmark_test $^ -std=c++14 -lsqlite3 -lhiredis -pthread
 
+# MQ系统QPS压测工具（测试完整的消息队列系统性能）
+mq_qps_test:mq_qps_test.cc ../mqcommon/mq_msg.pb.cc ../mqcommon/mq_proto.pb.cc ../mqthird/muduo/protoc/codec.cc
+	g++ -I../mqthird -L../mqthird/lib -o $@ $^ -std=c++14 -lprotobuf -pthread -lmuduo_net -lmuduo_base -lz
+
 .PHONY:clean
 clean:
-	rm -rf public_client consume_client storage_benchmark_test
+	rm -rf public_client consume_client storage_benchmark_test mq_qps_test

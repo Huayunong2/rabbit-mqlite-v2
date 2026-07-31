@@ -49,7 +49,7 @@ namespace MQ
             // 创建虚拟主机（使用多态存储接口）
             // VirtualHost 会内部创建存储后端，所以直接传递类型和连接字符串
             _virtual_host = std::make_shared<VirtualHost>(HOSTNAME, basedir, storage_type, connection_string);
-            
+        
             // 初始化
             init();
         }

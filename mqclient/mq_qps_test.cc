@@ -143,7 +143,7 @@ bool run(const Config &c, int sample)
                         slot.received = now;
                     }
                     auto channel = weak.lock();
-                    const bool ok = channel && channel->basicAck(props->id());
+                    const bool ok = channel && channel->basicAck(*props);
                     const auto ack_time = Clock::now();
                     std::lock_guard<std::mutex> lock(shared->mutex);
                     if (ok)

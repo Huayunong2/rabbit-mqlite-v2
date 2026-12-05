@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """使用临时目录和回环端口验证实际 TCP 链路。"""
+import os
 import pathlib
 import socket
 import subprocess
@@ -18,8 +19,13 @@ def run_phase(data, phase):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     with tempfile.TemporaryFile() as log:
+        env = os.environ.copy()
+        if phase == "disk":
+            env["MQ_TEST_DISK_GATE"] = str(data / "pause-fdatasync")
+            env["LD_PRELOAD"] = str(HERE / "disk_gate.so")
+            env["ASAN_OPTIONS"] = env.get("ASAN_OPTIONS", "") + ":verify_asan_link_order=0"
         child = subprocess.Popen(
-            [SERVER, str(port), data], stdout=log, stderr=subprocess.STDOUT
+            [SERVER, str(port), data], stdout=log, stderr=subprocess.STDOUT, env=env
         )
         try:
             for _ in range(100):
@@ -59,6 +65,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mq-test-") as name:
         base = pathlib.Path(name)
         run_phase(base / "live", "live")
+        run_phase(base / "limits", "limits")
+        run_phase(base / "disk", "disk")
         for phase in ("write", "read", "empty"):
             run_phase(base / "restart", phase)
 

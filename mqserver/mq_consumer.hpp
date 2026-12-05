@@ -18,10 +18,10 @@ namespace MQ
         using ptr = std::shared_ptr<Consumer>;
         std::string tag;           // 消费者标签，用于标识消费者
         std::string qname;         // 订阅的队列名称
-        std::string owner = UUIDHelper::uuid();
         static constexpr unsigned kPrefetch = 64;
         unsigned pending = 0;
         bool auto_ack;             // 自动确认标识
+        std::function<bool()> writable;
         ConsumerCallback callback; // 消费回调函数
 
         Consumer()
@@ -95,7 +95,7 @@ namespace MQ
             for (size_t i = 0; i < _consumers.size(); ++i)
             {
                 auto consumer = _consumers[_rr_seq++ % _consumers.size()];
-                if (consumer->auto_ack || consumer->pending < Consumer::kPrefetch)
+                if (consumer->pending < Consumer::kPrefetch && consumer->writable())
                     return consumer;
             }
             return {};

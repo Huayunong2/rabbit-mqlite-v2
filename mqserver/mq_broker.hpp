@@ -72,6 +72,8 @@ namespace MQ
             init();
         }
         
+        ~Server() { _virtual_host->stopDisk(); }
+
         /**
          * @brief 初始化服务器
          * 注册请求处理函数和设置回调
@@ -110,6 +112,22 @@ namespace MQ
             _dispatcher.registerMessageCallback<MQ::basicCancelRequest>(std::bind(&Server::onBasicCancel, this,
                                                                                   std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
 
+            _dispatcher.registerMessageCallback<MQ::queueStatsRequest>(
+                [this](const muduo::net::TcpConnectionPtr &conn, const std::shared_ptr<queueStatsRequest> &msg,
+                       muduo::Timestamp) {
+                    auto connection = _connection_manager->getConnection(conn);
+                    if (connection)
+                        if (auto channel = connection->getChannel(msg->cid()))
+                            channel->queueStats(msg);
+                });
+
+            auto loop = &_baseloop;
+            _baseloop.runEvery(0.05, [loop, host = _virtual_host, consumers = _consumer_manager] {
+                host->tick([&](const std::string &name) {
+                    if (!consumers->empty(name))
+                        Channel::schedule(loop, host, consumers, name);
+                });
+            });
             _server.setMessageCallback(std::bind(&ProtobufCodec::onMessage, _codec.get(),
                                                  std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
             _server.setConnectionCallback(std::bind(&Server::onConnection, this, std::placeholders::_1));

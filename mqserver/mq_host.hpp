@@ -45,7 +45,13 @@ namespace MQ
             QueueMap qm = _mqmp->allQueues();
             for (const auto &q : qm)
             {
-                _mmp->initQueueMessage(q.first);
+                QueueLimits limits;
+                if (!QueueLimits::parse(q.second->args, limits))
+                {
+                    ELOG("队列 %s 的限额配置无效，使用默认值", q.first.c_str());
+                    limits = QueueLimits{};
+                }
+                _mmp->initQueueMessage(q.first, limits);
             }
         }
 
@@ -69,7 +75,13 @@ namespace MQ
             QueueMap qm = _mqmp->allQueues();
             for (const auto &q : qm)
             {
-                _mmp->initQueueMessage(q.first);
+                QueueLimits limits;
+                if (!QueueLimits::parse(q.second->args, limits))
+                {
+                    ELOG("队列 %s 的限额配置无效，使用默认值", q.first.c_str());
+                    limits = QueueLimits{};
+                }
+                _mmp->initQueueMessage(q.first, limits);
             }
         }
 
@@ -108,18 +120,23 @@ namespace MQ
             bool qauto_delete,
             const google::protobuf::Map<std::string, std::string> &qargs)
         {
-            // 初始化队列的消息句柄(消息的存储管理)
-            // 队列的创建
-            _mmp->initQueueMessage(qname);
-            return _mqmp->declareQueue(qname, qdurable, qexclusive, qauto_delete, qargs);
+            QueueLimits limits;
+            if (!QueueLimits::parse(qargs, limits) ||
+                !_mqmp->declareQueue(qname, qdurable, qexclusive, qauto_delete, qargs))
+                return false;
+            _mmp->initQueueMessage(qname, limits);
+            return true;
         }
 
-        void deleteQueue(const std::string &qname)
+        ResultCode deleteQueue(const std::string &qname)
         {
-            // 删除的时候队列相关数据：队列的消息，队列的绑定信息
-            _mmp->destroyQueueMessage(qname);
+            if (!_mqmp->exists(qname))
+                return RESULT_NOT_FOUND;
+            if (!_mmp->destroyQueueMessage(qname))
+                return RESULT_STORAGE_BUSY;
             _bmp->removeMsgQueueBindings(qname);
-            return _mqmp->deleteQueue(qname);
+            _mqmp->deleteQueue(qname);
+            return RESULT_OK;
         }
 
         bool existsQueue(const std::string &qname)
@@ -167,36 +184,21 @@ namespace MQ
             return _bmp->exists(ename, qname);
         }
 
-        bool basicPublish(const std::string &qname, BasicProperties *bp, const std::string &body)
+        void publish(muduo::net::EventLoop *loop, const std::string &qname,
+                     const BasicProperties *bp, const std::string &body, ResultCallback done)
         {
-            MsgQueue::ptr mqp = _mqmp->selectQueue(qname);
-            if (mqp.get() == nullptr)
-            {
-                DLOG("队列 %s 不存在，发布消息失败!", qname.c_str());
-                return false;
-            }
-            return _mmp->insert(qname, bp, body, mqp->durable);
+            auto meta = _mqmp->selectQueue(qname);
+            auto queue = _mmp->find(qname);
+            if (!meta || !queue)
+                return done(RESULT_NOT_FOUND);
+            queue->publish(loop, bp, body, meta->durable, std::move(done));
         }
 
-        size_t readyCount(const std::string &qname)
-        {
-            return _mmp->getable_count(qname);
-        }
+        QueueMessage::ptr queue(const std::string &name) const { return _mmp->find(name); }
+        void stopDisk() { _mmp->stopDisk(); }
 
-        MessagePtr basicConsume(const std::string &qname, const std::string &owner)
-        {
-            return _mmp->front(qname, owner);
-        }
-
-        bool basicAck(const std::string &qname, const std::string &msg_id, const std::string &owner)
-        {
-            return _mmp->ack(qname, msg_id, owner);
-        }
-
-        void requeue(const std::string &qname, const std::string &owner)
-        {
-            _mmp->requeue(qname, owner);
-        }
+        template <class Callback>
+        void tick(Callback cb) { _mmp->tick(std::move(cb)); }
 
         void clear()
         {

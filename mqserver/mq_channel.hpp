@@ -66,7 +66,7 @@ namespace MQ
         void declareQueue(const declareQueueRequestPtr &req)
         {
             const auto &name = req->queue_name();
-            if (name.empty() || name == "." || name == ".." || name.find_first_not_of(
+            if (name.empty() || name.size() > 128 || name == "." || name == ".." || name.find_first_not_of(
                     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos)
                 return basicResponse(false, req->rid(), req->cid());
             bool ret = _host->declareQueue(req->queue_name(), req->durable(), req->exclusive(), req->auto_delete(), req->args());
@@ -80,9 +80,10 @@ namespace MQ
 
         void deleteQueue(const deleteQueueRequestPtr &req)
         {
-            _cmp->destroyQueueConsumer(req->queue_name());
-            _host->deleteQueue(req->queue_name());
-            return basicResponse(true, req->rid(), req->cid());
+            const auto code = _host->deleteQueue(req->queue_name());
+            if (code == RESULT_OK)
+                _cmp->destroyQueueConsumer(req->queue_name());
+            sendResult(_conn, _codec, req->rid(), req->cid(), code);
         }
 
         // 队列的绑定与解除
@@ -98,52 +99,80 @@ namespace MQ
             return basicResponse(true, req->rid(), req->cid());
         }
 
-        // 消息的发布
         void basicPublish(const basicPublishRequestPtr &req)
         {
-            // 1.判断交换机是否存在
-            auto ep = _host->selectExchange(req->exchange_name());
-            if (ep.get() == nullptr)
-            {
-                return basicResponse(false, req->rid(), req->cid());
-            }
-            // 2.进行交换路由，判断消息可以发布到交换机绑定的哪个队列中
-            MsgQueueBindingMap mqbm = _host->exchangeBindings(req->exchange_name());
+            if (req->body().size() > 4 * 1024 * 1024 ||
+                (req->has_properties() &&
+                 (req->properties().id().size() > 256 || req->properties().routing_key().size() > 255)))
+                return sendResult(_conn, _codec, req->rid(), _cid, RESULT_INVALID);
+            const auto exchange = _host->selectExchange(req->exchange_name());
+            if (!exchange)
+                return sendResult(_conn, _codec, req->rid(), _cid, RESULT_NOT_FOUND);
 
-            BasicProperties *properties = nullptr;
+            const auto bp = req->has_properties() ? &req->properties() : nullptr;
+            const auto key = bp ? bp->routing_key() : std::string{};
+            std::vector<std::string> targets;
+            for (const auto &binding : _host->exchangeBindings(req->exchange_name()))
+                if (Router::route(exchange->type, key, binding.second->binding_key))
+                    targets.push_back(binding.first);
+            if (targets.empty())
+                return sendResult(_conn, _codec, req->rid(), _cid, RESULT_NO_ROUTE);
 
-            // 防止properties为空
-            std::string routing_key;
-            if (req->has_properties())
+            struct Outcome
             {
-                properties = req->mutable_properties();
-                routing_key = properties->routing_key();
-            }
-
-            bool routed = false;
-            bool ok = true;
-            for (const auto &binding : mqbm)
+                size_t left, sent = 0;
+                ResultCode error = RESULT_OK;
+            };
+            auto result = std::make_shared<Outcome>();
+            result->left = targets.size();
+            auto loop = _conn->getLoop();
+            for (const auto &name : targets)
             {
-                if (!Router::route(ep->type, routing_key, binding.second->binding_key))
-                    continue;
-                routed = true;
-                if (_host->basicPublish(binding.first, properties, req->body()))
-                    schedule(_conn->getLoop(), _host, _cmp, binding.first);
-                else
-                    ok = false;
+                _host->publish(loop, name, bp, req->body(),
+                    [loop, host = _host, cmp = _cmp, conn = _conn, codec = _codec,
+                     rid = req->rid(), cid = _cid, result, name](ResultCode code) {
+                        if (code == RESULT_OK)
+                        {
+                            ++result->sent;
+                            schedule(loop, host, cmp, name);
+                        }
+                        else if (result->error == RESULT_OK)
+                            result->error = code;
+                        if (--result->left == 0)
+                        {
+                            const auto status = result->sent && result->error != RESULT_OK
+                                ? RESULT_PARTIAL : result->error;
+                            sendResult(conn, codec, rid, cid, status);
+                        }
+                    });
             }
-            // 广播可能部分成功，不回滚已经入队的消息。
-            basicResponse(routed && ok, req->rid(), req->cid());
         }
 
         void basicAck(const basicAckRequestPtr &req)
         {
-            const bool ok = _consumer && !_consumer->auto_ack &&
-                            _consumer->qname == req->queue_name() &&
-                            _host->basicAck(req->queue_name(), req->message_id(), _consumer->owner);
-            basicResponse(ok, req->rid(), req->cid());
-            if (ok && _consumer->pending-- == Consumer::kPrefetch)
-                schedule(_conn->getLoop(), _host, _cmp, _consumer->qname);
+            auto queue = _host->queue(req->queue_name());
+            if (!_consumer || _consumer->auto_ack || _consumer->qname != req->queue_name() || !queue)
+                return sendResult(_conn, _codec, req->rid(), _cid, RESULT_STALE_ACK);
+
+            auto loop = _conn->getLoop();
+            queue->ack(loop, req->message_id(), _consumer, req->delivery_tag(),
+                [loop, host = _host, cmp = _cmp, conn = _conn, codec = _codec, consumer = _consumer,
+                 name = req->queue_name(), rid = req->rid(), cid = _cid](ResultCode code) {
+                    sendResult(conn, codec, rid, cid, code);
+                    if (code == RESULT_OK && consumer->pending == Consumer::kPrefetch - 1)
+                        if (auto queue = host->queue(name))
+                            if (queue->ready())
+                                schedule(loop, host, cmp, name);
+                });
+        }
+
+        void queueStats(const std::shared_ptr<queueStatsRequest> &req)
+        {
+            auto queue = _host->queue(req->queue_name());
+            if (!queue)
+                return sendResult(_conn, _codec, req->rid(), _cid, RESULT_NOT_FOUND);
+            const auto stats = queue->stats();
+            sendResult(_conn, _codec, req->rid(), _cid, RESULT_OK, &stats);
         }
 
         void basicConsume(const basicConsumeRequestPtr &req)
@@ -165,7 +194,12 @@ namespace MQ
             _consumer = _cmp->create(req->consumer_tag(), req->queue_name(), req->auto_ack(), cb);
             basicResponse(static_cast<bool>(_consumer), req->rid(), req->cid());
             if (_consumer)
+            {
+                _consumer->writable = [conn = _conn] {
+                    return conn->connected() && conn->outputBuffer()->readableBytes() < 8 * 1024 * 1024;
+                };
                 schedule(_conn->getLoop(), _host, _cmp, _consumer->qname);
+            }
         }
 
         void basicCancel(const basicCancelRequestPtr &req)
@@ -184,48 +218,73 @@ namespace MQ
                 return;
             auto consumer = std::move(_consumer);
             _cmp->remove(consumer);
-            _host->requeue(consumer->qname, consumer->owner);
+            if (auto queue = _host->queue(consumer->qname))
+                queue->requeue(consumer);
             if (!_cmp->empty(consumer->qname))
                 schedule(_conn->getLoop(), _host, _cmp, consumer->qname);
         }
 
+    public:
         static void schedule(muduo::net::EventLoop *loop, const VirtualHost::ptr &host,
-                             const ConsumerManager::ptr &consumers, const std::string &queue)
+                             const ConsumerManager::ptr &consumers, const std::string &name)
         {
-            if (!consumers->markScheduled(queue))
+            if (!consumers->markScheduled(name))
                 return;
-            loop->queueInLoop([loop, host, consumers, queue] {
-                consumers->clearScheduled(queue);
-                // 控制每轮的投递量，不让积压队列长期占用 I/O 线程。
+            loop->queueInLoop([loop, host, consumers, name] {
+                consumers->clearScheduled(name);
+                auto queue = host->queue(name);
+                if (!queue)
+                    return;
                 constexpr size_t kBatch = 64;
-                const auto count = std::min(host->readyCount(queue), size_t{kBatch});
+                const auto count = std::min(queue->ready(), size_t{kBatch});
                 for (size_t i = 0; i < count; ++i)
                 {
-                    auto consumer = consumers->choose(queue);
+                    auto consumer = consumers->choose(name);
                     if (!consumer)
                         return;
-                    auto msg = host->basicConsume(queue, consumer->owner);
-                    if (!msg)
+                    auto delivery = queue->take(consumer);
+                    if (!delivery.message)
                         return;
-                    const auto &payload = msg->payload();
-                    consumer->callback(consumer->tag, &payload.properties(), payload.body());
-                    if (!consumer->auto_ack)
-                        ++consumer->pending;
-                    else if (!host->basicAck(queue, payload.properties().id(), consumer->owner))
-                        ELOG("队列 %s 自动确认失败: %s", queue.c_str(), payload.properties().id().c_str());
+                    const auto &payload = delivery.message->payload();
+                    auto properties = payload.properties();
+                    properties.set_delivery_tag(delivery.tag);
+                    consumer->callback(consumer->tag, &properties, payload.body());
+                    if (consumer->auto_ack)
+                    {
+                        queue->ack(loop, properties.id(), consumer, delivery.tag,
+                            [loop, host, consumers, name, consumer](ResultCode code) {
+                                if (code == RESULT_OK && consumer->pending == Consumer::kPrefetch - 1)
+                                    if (auto queue = host->queue(name))
+                                        if (queue->ready())
+                                            schedule(loop, host, consumers, name);
+                            });
+                    }
                 }
                 if (count == kBatch)
-                    schedule(loop, host, consumers, queue);
+                    schedule(loop, host, consumers, name);
             });
+        }
+
+    private:
+        static void sendResult(const muduo::net::TcpConnectionPtr &conn, const ProtobufCodecPtr &codec,
+                               const std::string &rid, const std::string &cid, ResultCode code,
+                               const QueueStats *stats = nullptr)
+        {
+            if (!conn->connected())
+                return;
+            basicCommonResponse resp;
+            resp.set_rid(rid);
+            resp.set_cid(cid);
+            resp.set_ok(code == RESULT_OK);
+            resp.set_code(code);
+            if (stats)
+                *resp.mutable_stats() = *stats;
+            codec->send(conn, resp);
         }
 
         void basicResponse(bool ok, const std::string &rid, const std::string &cid)
         {
-            basicCommonResponse resp;
-            resp.set_rid(rid);
-            resp.set_cid(cid);
-            resp.set_ok(ok);
-            _codec->send(_conn, resp);
+            sendResult(_conn, _codec, rid, cid, ok ? RESULT_OK : RESULT_INVALID);
         }
 
     private:

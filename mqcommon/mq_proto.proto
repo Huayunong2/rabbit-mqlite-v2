@@ -83,6 +83,7 @@ message basicAckRequest {
     string cid = 2;          // 信道ID
     string queue_name = 3;   // 队列名称
     string message_id = 4;   // 要确认的消息ID
+    uint64 delivery_tag = 5;  // 本次投递编号
 };
 
 // 消息消费订阅请求
@@ -110,9 +111,42 @@ message basicConsumeResponse {
     BasicProperties properties = 4;   // 消息属性（ID、持久化模式、路由键等）
 };
 
+enum ResultCode {
+    RESULT_UNSPECIFIED = 0;
+    RESULT_OK = 1;
+    RESULT_NOT_FOUND = 2;
+    RESULT_NO_ROUTE = 3;
+    RESULT_QUEUE_FULL = 4;
+    RESULT_DUPLICATE_ID = 5;
+    RESULT_STORAGE_ERROR = 6;
+    RESULT_STORAGE_BUSY = 7;
+    RESULT_STALE_ACK = 8;
+    RESULT_INVALID = 9;
+    RESULT_PARTIAL = 10;
+    RESULT_TRANSPORT_ERROR = 11;  // 客户端本地结果，服务端不返回
+}
+
+message queueStatsRequest {
+    string rid = 1;
+    string cid = 2;
+    string queue_name = 3;
+}
+
+message QueueStats {
+    uint64 ready = 1;
+    uint64 unacked = 2;
+    uint64 writing = 3;
+    uint64 body_bytes = 4;
+    uint64 redeliveries = 5;
+    uint64 max_messages = 6;
+    uint64 max_body_bytes = 7;
+}
+
 // 通用响应消息
 message basicCommonResponse {
     string rid = 1;  // 请求ID：对应请求消息中的rid
     string cid = 2;  // 信道ID
-    bool ok = 3;     // 操作是否成功：true表示成功，false表示失败
+    bool ok = 3;     // 兼容之前的布尔结果
+    ResultCode code = 4;
+    QueueStats stats = 5;
 }

@@ -24,6 +24,7 @@ message BasicProperties
 {
     string id = 1;                      // 消息唯一标识符
     DeliveryMode delivery_mode = 2;     // 消息持久化模式
+    uint64 delivery_tag = 4;             // 服务端生成的本次投递编号，发布时忽略
     string routing_key = 3;             // 路由键：用于消息路由匹配
 };
 

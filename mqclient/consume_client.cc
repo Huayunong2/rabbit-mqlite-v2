@@ -21,7 +21,7 @@ int main(int argc, char *argv[])
                 [weak](const std::string &, const MQ::BasicProperties *props, const std::string &body) {
                     std::cout << body << std::endl;
                     if (auto ch = weak.lock())
-                        if (!ch->basicAck(props->id()))
+                        if (!ch->basicAck(*props))
                             std::cerr << "确认失败: " << props->id() << '\n';
                 }))
             throw std::runtime_error("订阅失败，请先声明队列");

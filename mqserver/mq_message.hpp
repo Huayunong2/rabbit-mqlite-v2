@@ -3,6 +3,13 @@
 #include "../mqcommon/mq_logger.hpp"
 #include "../mqcommon/mq_helper.hpp"
 #include "../mqcommon/mq_msg.pb.h"
+#include "../mqcommon/mq_proto.pb.h"
+#include "mq_consumer.hpp"
+#include "mq_disk.hpp"
+#include <muduo/net/EventLoop.h>
+#include <chrono>
+#include <atomic>
+#include <map>
 #include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
@@ -49,7 +56,7 @@ namespace MQ
             ::unlink(_tmpfile.c_str());
         }
 
-        bool insert(const MessagePtr &msg)
+        bool insert(const std::vector<MessagePtr> &messages)
         {
             File file(::open(_datafile.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW));
             if (file.fd < 0)
@@ -58,7 +65,16 @@ namespace MQ
             if (end < 0)
                 return false;
             auto offset = static_cast<std::uint64_t>(end);
-            if (!append(file.fd, offset, msg) || !sync(file.fd))
+            bool ok = true;
+            for (const auto &msg : messages)
+            {
+                if (!append(file.fd, offset, msg))
+                {
+                    ok = false;
+                    break;
+                }
+            }
+            if (!ok || !sync(file.fd))
             {
                 // 保留之前已成功写入的记录，不让半条记录挡住后续恢复。
                 if (::ftruncate(file.fd, end) != 0 || !sync(file.fd))
@@ -193,407 +209,432 @@ namespace MQ
         std::string _tmpfile;
     };
 
-    class QueueMessage
+    struct QueueLimits
     {
-    public:
-        using ptr = std::shared_ptr<QueueMessage>;
-        QueueMessage(std::string &basedir, const std::string &qname)
-            : _qname(qname),
-              _valid_count(0),
-              _total_count(0),
-              _mapper(basedir, qname)
-        {
-        }
+        size_t messages = 16384;
+        size_t bytes = 64 * 1024 * 1024;
+        unsigned ack_timeout_ms = 30000;
 
-        // 单独列出一个函数而不是放在构造函数中，保证不会发生锁冲突
-        bool recovery()
+        static bool parse(const google::protobuf::Map<std::string, std::string> &args, QueueLimits &out)
         {
-            // 恢复历史消息
-            std::unique_lock<std::mutex> lock(_mutex);
-            std::list<MessagePtr> messages;
-            _storage_ok = _mapper.load(messages, _total_count);
-            if (!_storage_ok)
-            {
-                ELOG("队列 %s 的消息文件读取失败，停止写入该文件", _qname.c_str());
-                return false;
-            }
-            for (auto &msg : messages)
-            {
-                const auto &id = msg->payload().properties().id();
-                if (_active_ids.insert(id).second)
+            auto number = [&](const char *key, size_t min, size_t max, size_t &value) {
+                const auto it = args.find(key);
+                if (it == args.end())
+                    return true;
+                size_t n = 0;
+                if (it->second.empty() || it->second.size() > 10)
+                    return false;
+                for (char c : it->second)
                 {
-                    _msgs.push_back(msg);
-                    _durable_msgs.emplace(id, msg);
+                    if (c < '0' || c > '9' || n > max / 10)
+                        return false;
+                    n = n * 10 + static_cast<unsigned>(c - '0');
                 }
-            }
-            _valid_count = _msgs.size();
+                if (n < min || n > max)
+                    return false;
+                value = n;
+                return true;
+            };
+            size_t timeout = out.ack_timeout_ms;
+            if (!number("max_messages", 1, 1000000, out.messages) ||
+                !number("max_bytes", 1, 1024 * 1024 * 1024, out.bytes) ||
+                !number("ack_timeout_ms", 50, 3600000, timeout))
+                return false;
+            out.ack_timeout_ms = static_cast<unsigned>(timeout);
             return true;
         }
+    };
 
-        bool insert(const BasicProperties *bp, const std::string &body, bool queue_is_durable)
+    using ResultCallback = std::function<void(ResultCode)>;
+    using QueueClock = std::chrono::steady_clock;
+
+    class QueueMessage : public std::enable_shared_from_this<QueueMessage>
+    {
+        struct DiskState
         {
-            // 1.构造消息对象
-            MessagePtr msg = std::make_shared<Message>();
-            msg->mutable_payload()->set_body(body);
-            if (bp != nullptr)
-            {
-                DeliveryMode mode = queue_is_durable ? bp->delivery_mode() : DeliveryMode::UNDURABLE;
-                msg->mutable_payload()->mutable_properties()->set_id(bp->id().empty() ? UUIDHelper::uuid() : bp->id());
-                msg->mutable_payload()->mutable_properties()->set_delivery_mode(mode);
-                msg->mutable_payload()->mutable_properties()->set_routing_key(bp->routing_key());
-            }
-            else
-            {
-                DeliveryMode mode = queue_is_durable ? DeliveryMode::DURABLE : DeliveryMode::UNDURABLE;
-                msg->mutable_payload()->mutable_properties()->set_id(UUIDHelper::uuid());
-                msg->mutable_payload()->mutable_properties()->set_delivery_mode(mode);
-                msg->mutable_payload()->mutable_properties()->set_routing_key("");
-            }
+            explicit DiskState(const std::string &dir, const std::string &name) : file(dir, name) {}
+            MessageMapper file;
+            std::unordered_map<std::string, MessagePtr> records;
+            size_t total = 0;
+            bool healthy = true;
 
-            std::unique_lock<std::mutex> lock(_mutex);
-            const auto &id = msg->payload().properties().id();
-            if (_active_ids.count(id))
-                return false;
-            // 2.判断是否需要持久化
-            if (msg->payload().properties().delivery_mode() == DeliveryMode::DURABLE)
+            bool insert(const std::vector<MessagePtr> &messages)
             {
-                if (!_storage_ok)
+                if (!healthy)
                     return false;
-                msg->mutable_payload()->set_valid("1");
-                // 3.进行持久化存储
-                bool ret = _mapper.insert(msg);
-                if (ret == false)
+                std::vector<MessagePtr> batch;
+                batch.reserve(messages.size());
+                for (const auto &wire : messages)
                 {
-                    DLOG("持久化消息 %s 失败!", body.c_str());
-                    return false;
+                    auto record = std::make_shared<Message>(*wire);
+                    record->mutable_payload()->set_valid("1");
+                    batch.push_back(std::move(record));
                 }
-                _valid_count++; // 有效消息数量+1
-                _total_count++; // 总消息数量+1
-                _durable_msgs.insert(std::make_pair(msg->payload().properties().id(), msg));
-            }
-            // 4.内存管理
-            _msgs.push_back(msg);
-            _active_ids.insert(id);
-            return true;
-        }
-
-        MessagePtr front(const std::string &owner)
-        {
-            std::lock_guard<std::mutex> lock(_mutex);
-            if (_msgs.empty())
-                return {};
-            auto msg = _msgs.front();
-            _waitack_msgs.emplace(msg->payload().properties().id(),
-                                  Pending{msg, owner, _delivery_seq++});
-            _msgs.pop_front();
-            return msg;
-        }
-
-        bool remove(const std::string &msg_id, const std::string &owner)
-        {
-            std::lock_guard<std::mutex> lock(_mutex);
-            const auto it = _waitack_msgs.find(msg_id);
-            if (it == _waitack_msgs.end() || it->second.owner != owner)
-                return false;
-            auto &msg = it->second.message;
-            if (msg->payload().properties().delivery_mode() == DeliveryMode::DURABLE)
-            {
-                // 文件没有确认删除前，不能抹掉内存中的待确认状态。
-                if (!_storage_ok || !_mapper.remove(msg))
+                if (!file.insert(batch))
                     return false;
-                _durable_msgs.erase(msg_id);
-                --_valid_count;
-            }
-            _waitack_msgs.erase(it);
-            _active_ids.erase(msg_id);
-            gc();
-            return true;
-        }
-
-        void requeue(const std::string &owner)
-        {
-            std::lock_guard<std::mutex> lock(_mutex);
-            std::vector<Pending> messages;
-            for (auto it = _waitack_msgs.begin(); it != _waitack_msgs.end();)
-            {
-                if (it->second.owner != owner)
-                {
-                    ++it;
-                    continue;
-                }
-                messages.push_back(std::move(it->second));
-                it = _waitack_msgs.erase(it);
-            }
-            // 同一消费者的未确认消息按原投递顺序放回队首。
-            std::sort(messages.begin(), messages.end(),
-                      [](const Pending &a, const Pending &b) { return a.seq > b.seq; });
-            for (auto &item : messages)
-                _msgs.push_front(std::move(item.message));
-        }
-
-        size_t getable_count()
-        {
-            std::unique_lock<std::mutex> lock(_mutex);
-            // 返回当前队列中可以被消费的消息数量
-            return _msgs.size();
-        }
-
-        size_t total_count()
-        {
-            std::unique_lock<std::mutex> lock(_mutex);
-            // 返回当前队列中可以被消费的消息数量
-            return _total_count;
-        }
-
-        size_t durable_count()
-        {
-            std::unique_lock<std::mutex> lock(_mutex);
-            // 返回当前队列中可以被消费的消息数量
-            return _durable_msgs.size();
-        }
-
-        size_t waitack_count()
-        {
-            std::unique_lock<std::mutex> lock(_mutex);
-            // 返回当前队列中待确认的消息数量
-            return _waitack_msgs.size();
-        }
-
-        void clear()
-        {
-            std::unique_lock<std::mutex> lock(_mutex);
-            _mapper.removeMsgFile();         // 删除消息文件
-            _msgs.clear();                   // 清空待推送消息链表
-            _durable_msgs.clear();           // 清空持久化消息链表
-            _active_ids.clear();
-            _waitack_msgs.clear();           // 清空待确认消息链表
-            _valid_count = _total_count = 0; // 重置消息数量
-        }
-
-    private:
-        bool GCCheck()
-        {
-            // 消息总量>2000,有效比例<50%则需要垃圾回收
-            if (_total_count > 2000 && _valid_count * 10 / _total_count < 5)
-            {
+                for (auto &record : batch)
+                    records.emplace(record->payload().properties().id(), record);
+                total += batch.size();
                 return true;
             }
-            return false;
-        }
 
-        void gc()
-        {
-            // 1.获取垃圾回收后，有效的消息信息链表
-            if (GCCheck() == false)
-                return;
-            std::list<MessagePtr> msgs;
-            if (!_storage_ok || !_mapper.compact(msgs))
-                return;
-            for (auto &msg : msgs)
+            bool ack(const std::string &id)
             {
-                auto it = _durable_msgs.find(msg->payload().properties().id());
-                if (it == _durable_msgs.end())
+                auto it = records.find(id);
+                if (!healthy || it == records.end() || !file.remove(it->second))
+                    return false;
+                records.erase(it);
+                if (total > 2000 && records.size() < total / 2)
                 {
-                    DLOG("垃圾回收后，有一条持久化消息，在内存中没有进行管理!");
-                    const auto &id = msg->payload().properties().id();
-                    if (_active_ids.insert(id).second)
+                    std::list<MessagePtr> current;
+                    if (file.compact(current))
                     {
-                        _msgs.push_back(msg);
-                        _durable_msgs.emplace(id, msg);
+                        records.clear();
+                        for (auto &record : current)
+                            records.emplace(record->payload().properties().id(), record);
+                        total = current.size();
                     }
-                    continue;
                 }
-                // 2.更新每一条消息的实际存储位置
-                it->second->set_offset(msg->offset());
-                it->second->set_length(msg->length());
+                return true;
             }
-            // 3.更新消息数量
-            _valid_count = _total_count = msgs.size();
-        }
+        };
 
-    private:
-        std::mutex _mutex;
-        std::string _qname;
-        size_t _valid_count;
-        size_t _total_count;
-        MessageMapper _mapper;
-        bool _storage_ok = true;
-        std::list<MessagePtr> _msgs;                               // 待推送消息
-        std::unordered_map<std::string, MessagePtr> _durable_msgs; // 持久化消息
         struct Pending
         {
             MessagePtr message;
-            std::string owner; // 本次订阅的内部标识，不使用客户端提供的标签。
-            uint64_t seq;
+            Consumer::ptr consumer;
+            uint64_t tag;
+            QueueClock::time_point deadline;
+            bool acking = false;
+            bool cancelled = false;
         };
-        uint64_t _delivery_seq = 0;
-        std::unordered_map<std::string, Pending> _waitack_msgs;
-        std::unordered_set<std::string> _active_ids;
+
+    public:
+        using ptr = std::shared_ptr<QueueMessage>;
+        struct Delivery { MessagePtr message; uint64_t tag = 0; };
+
+        QueueMessage(const std::string &dir, const std::string &name,
+                     QueueLimits limits, DiskExecutor &disk)
+            : _limits(limits), _disk_executor(disk), _disk(dir, name)
+        {
+            // 恢复发生在接入请求之前。磁盘线程接管后，文件偏移不再跨线程共享。
+            std::list<MessagePtr> recovered;
+            _disk.healthy = _disk.file.load(recovered, _disk.total);
+            if (!_disk.healthy)
+            {
+                ELOG("队列 %s 的消息文件读取失败", name.c_str());
+                return;
+            }
+            for (auto &record : recovered)
+            {
+                const auto &id = record->payload().properties().id();
+                if (_active.insert(id).second)
+                {
+                    _disk.records.emplace(id, record);
+                    auto message = std::make_shared<Message>();
+                    *message->mutable_payload() = record->payload();
+                    _bytes += message->payload().body().size();
+                    _ready.push_back(std::move(message));
+                }
+            }
+        }
+
+        // 下面的队列状态只由服务端 EventLoop 读写。
+        void publish(muduo::net::EventLoop *loop, const BasicProperties *properties,
+                     const std::string &body, bool durable_queue, ResultCallback done)
+        {
+            const auto id = properties && !properties->id().empty() ? properties->id() : UUIDHelper::uuid();
+            if (_active.count(id))
+                return done(RESULT_DUPLICATE_ID);
+            if (_active.size() >= _limits.messages || body.size() > _limits.bytes ||
+                _bytes > _limits.bytes - body.size())
+                return done(RESULT_QUEUE_FULL);
+
+            auto msg = std::make_shared<Message>();
+            auto payload = msg->mutable_payload();
+            payload->set_body(body);
+            auto bp = payload->mutable_properties();
+            bp->set_id(id);
+            if (properties)
+                bp->set_routing_key(properties->routing_key());
+            const bool durable = durable_queue && (!properties || properties->delivery_mode() == DURABLE);
+            bp->set_delivery_mode(durable ? DURABLE : UNDURABLE);
+            _active.insert(id);
+            _bytes += body.size();
+            if (!durable)
+            {
+                _ready.push_back(std::move(msg));
+                return done(RESULT_OK);
+            }
+
+            _staged.push_back({std::move(msg), std::move(done)});
+            ++_writing;
+            ++_disk_jobs;
+            if (_staged.size() == 1)
+            {
+                auto self = shared_from_this();
+                loop->queueInLoop([self, loop] { self->flush(loop); });
+            }
+        }
+
+        Delivery take(const Consumer::ptr &consumer)
+        {
+            if (_ready.empty())
+                return {};
+            auto msg = _ready.front();
+            // 进程内不重复，删队列重建也不能让旧 ACK 撞上新投递。
+            static std::atomic<uint64_t> next_tag{1};
+            const uint64_t tag = next_tag.fetch_add(1, std::memory_order_relaxed);
+            const auto &id = msg->payload().properties().id();
+            _pending.emplace(id, Pending{msg, consumer, tag,
+                QueueClock::now() + std::chrono::milliseconds(_limits.ack_timeout_ms)});
+            _leases.emplace(tag, id);
+            ++consumer->pending;
+            _ready.pop_front();
+            return {msg, tag};
+        }
+
+        void ack(muduo::net::EventLoop *loop, const std::string &id,
+                 const Consumer::ptr &consumer, uint64_t tag, ResultCallback done)
+        {
+            auto it = _pending.find(id);
+            if (it == _pending.end() || it->second.consumer != consumer || !tag ||
+                it->second.tag != tag || it->second.acking || it->second.deadline <= QueueClock::now())
+                return done(RESULT_STALE_ACK);
+
+            if (it->second.message->payload().properties().delivery_mode() != DURABLE)
+            {
+                finishAck(it);
+                return done(RESULT_OK);
+            }
+            auto self = shared_from_this();
+            if (!_disk_executor.post([self, loop, id, done] {
+                const bool ok = self->_disk.ack(id);
+                loop->queueInLoop([self, id, ok, done] {
+                    --self->_disk_jobs;
+                    auto entry = self->_pending.find(id);
+                    if (ok)
+                        self->finishAck(entry);
+                    else if (entry->second.cancelled || entry->second.consumer->auto_ack)
+                        self->retry(entry);
+                    else
+                    {
+                        entry->second.acking = false;
+                        self->_leases.emplace(entry->second.tag, id);
+                    }
+                    done(ok ? RESULT_OK : RESULT_STORAGE_ERROR);
+                });
+            }))
+                return done(RESULT_STORAGE_BUSY);
+            it->second.acking = true;
+            _leases.erase(tag);
+            ++_disk_jobs;
+        }
+
+        bool expire(QueueClock::time_point now)
+        {
+            std::vector<Pending> expired;
+            while (!_leases.empty())
+            {
+                auto it = _pending.find(_leases.begin()->second);
+                if (it->second.deadline > now)
+                    break;
+                expired.push_back(extract(it));
+            }
+            reinsert(expired);
+            return !expired.empty();
+        }
+
+        void requeue(const Consumer::ptr &consumer)
+        {
+            std::vector<Pending> released;
+            for (auto it = _pending.begin(); it != _pending.end();)
+            {
+                auto current = it++;
+                if (current->second.consumer != consumer)
+                    continue;
+                if (current->second.acking)
+                    current->second.cancelled = true;
+                else
+                    released.push_back(extract(current));
+            }
+            reinsert(released);
+        }
+
+        size_t ready() const { return _ready.size(); }
+        bool busy() const { return _disk_jobs != 0; }
+        void removeFile() { _disk.file.removeMsgFile(); } // 调用前已检查没有磁盘任务。
+
+        QueueStats stats() const
+        {
+            QueueStats out;
+            out.set_ready(_ready.size());
+            out.set_unacked(_pending.size());
+            out.set_writing(_writing);
+            out.set_body_bytes(_bytes);
+            out.set_redeliveries(_redeliveries);
+            out.set_max_messages(_limits.messages);
+            out.set_max_body_bytes(_limits.bytes);
+            return out;
+        }
+
+    private:
+        using PendingMap = std::unordered_map<std::string, Pending>;
+
+        struct Write
+        {
+            MessagePtr message;
+            ResultCallback done;
+        };
+
+        void flush(muduo::net::EventLoop *loop)
+        {
+            // 同一轮内同一个文件最多合 64 条 / 4 MiB，同步完成后才回包。
+            auto batch = std::make_shared<std::vector<Write>>();
+            size_t bytes = 0;
+            while (!_staged.empty() && batch->size() < 64)
+            {
+                const auto size = _staged.front().message->payload().body().size();
+                if (!batch->empty() && bytes + size > 4 * 1024 * 1024)
+                    break;
+                bytes += size;
+                batch->push_back(std::move(_staged.front()));
+                _staged.pop_front();
+            }
+            auto self = shared_from_this();
+            if (!_disk_executor.post([self, loop, batch] {
+                std::vector<MessagePtr> messages;
+                messages.reserve(batch->size());
+                for (const auto &entry : *batch)
+                    messages.push_back(entry.message);
+                const auto code = self->_disk.insert(messages) ? RESULT_OK : RESULT_STORAGE_ERROR;
+                loop->queueInLoop([self, batch, code] { self->finishWrites(*batch, code); });
+            }))
+                finishWrites(*batch, RESULT_STORAGE_BUSY);
+            if (!_staged.empty())
+                loop->queueInLoop([self, loop] { self->flush(loop); });
+        }
+
+        void finishWrites(const std::vector<Write> &batch, ResultCode code)
+        {
+            _writing -= batch.size();
+            _disk_jobs -= batch.size();
+            for (const auto &entry : batch)
+            {
+                if (code == RESULT_OK)
+                    _ready.push_back(entry.message);
+                else
+                    release(entry.message);
+                entry.done(code);
+            }
+        }
+
+        void release(const MessagePtr &msg)
+        {
+            _bytes -= msg->payload().body().size();
+            _active.erase(msg->payload().properties().id());
+        }
+
+        Pending extract(PendingMap::iterator it)
+        {
+            auto item = std::move(it->second);
+            _leases.erase(item.tag);
+            --item.consumer->pending;
+            _pending.erase(it);
+            return item;
+        }
+
+        void finishAck(PendingMap::iterator it)
+        {
+            auto item = extract(it);
+            release(item.message);
+        }
+
+        void retry(PendingMap::iterator it)
+        {
+            auto item = extract(it);
+            _ready.push_front(std::move(item.message));
+            ++_redeliveries;
+        }
+
+        void reinsert(std::vector<Pending> &items)
+        {
+            std::sort(items.begin(), items.end(), [](const Pending &a, const Pending &b) {
+                return a.tag > b.tag;
+            });
+            for (auto &item : items)
+                _ready.push_front(std::move(item.message));
+            _redeliveries += items.size();
+        }
+
+        QueueLimits _limits;
+        DiskExecutor &_disk_executor;
+        DiskState _disk;
+        std::list<MessagePtr> _ready;
+        std::deque<Write> _staged;
+        PendingMap _pending;
+        std::map<uint64_t, std::string> _leases; // 固定超时，按投递序号找到最早到期项。
+        std::unordered_set<std::string> _active;
+        size_t _bytes = 0, _writing = 0, _disk_jobs = 0, _redeliveries = 0;
     };
 
     class MessageManager
     {
     public:
         using ptr = std::shared_ptr<MessageManager>;
-        MessageManager(const std::string &basedir)
-            : _basedir(basedir)
+        explicit MessageManager(std::string directory) : _directory(std::move(directory)) {}
+
+        void initQueueMessage(const std::string &name, const QueueLimits &limits)
         {
+            if (!_queues.count(name))
+                _queues.emplace(name, std::make_shared<QueueMessage>(_directory, name, limits, _disk));
+        }
+
+        QueueMessage::ptr find(const std::string &name) const
+        {
+            const auto it = _queues.find(name);
+            return it == _queues.end() ? nullptr : it->second;
+        }
+
+        bool destroyQueueMessage(const std::string &name)
+        {
+            const auto it = _queues.find(name);
+            if (it == _queues.end())
+                return true;
+            if (it->second->busy())
+                return false;
+            it->second->removeFile();
+            _queues.erase(it);
+            return true;
         }
 
         void clear()
         {
-            std::unique_lock<std::mutex> lock(_mutex);
-            for (auto &qmsg : _queue_msgs)
+            for (auto it = _queues.begin(); it != _queues.end();)
             {
-                qmsg.second->clear();
+                const auto name = (it++)->first;
+                destroyQueueMessage(name);
             }
         }
 
-        void initQueueMessage(const std::string &qname)
+        void stopDisk() { _disk.stop(); }
+
+        template <class Callback>
+        void tick(Callback callback)
         {
-            QueueMessage::ptr qmp;
+            const auto now = QueueClock::now();
+            for (const auto &entry : _queues)
             {
-                std::unique_lock<std::mutex> lock(_mutex);
-                auto it = _queue_msgs.find(qname);
-                if (it != _queue_msgs.end())
-                {
-                    return;
-                }
-                qmp = std::make_shared<QueueMessage>(_basedir, qname);
-                _queue_msgs.insert(std::make_pair(qname, qmp));
+                entry.second->expire(now);
+                if (entry.second->ready())
+                    callback(entry.first);
             }
-            qmp->recovery();
-        }
-
-        void destroyQueueMessage(const std::string &qname)
-        {
-            QueueMessage::ptr qmp;
-            {
-                // 防止锁冲突
-                std::unique_lock<std::mutex> lock(_mutex);
-                auto it = _queue_msgs.find(qname);
-                if (it == _queue_msgs.end())
-                {
-                    return;
-                }
-                qmp = it->second;
-                _queue_msgs.erase(it);
-            }
-            qmp->clear();
-        }
-
-        bool insert(const std::string &qname, BasicProperties *bp, const std::string &body, bool queue_is_durable)
-        {
-            QueueMessage::ptr qmp;
-            {
-                std::unique_lock<std::mutex> lock(_mutex);
-                auto it = _queue_msgs.find(qname);
-                if (it == _queue_msgs.end())
-                {
-                    DLOG("队列 %s 不存在，增加消息失败!", qname.c_str());
-                    return false;
-                }
-                qmp = it->second;
-            }
-            return qmp->insert(bp, body, queue_is_durable);
-        }
-
-        MessagePtr front(const std::string &qname, const std::string &owner)
-        {
-            auto queue = findQueue(qname);
-            return queue ? queue->front(owner) : MessagePtr{};
-        }
-
-        bool ack(const std::string &qname, const std::string &msg_id, const std::string &owner)
-        {
-            auto queue = findQueue(qname);
-            return queue && queue->remove(msg_id, owner);
-        }
-
-        void requeue(const std::string &qname, const std::string &owner)
-        {
-            auto queue = findQueue(qname);
-            if (queue)
-                queue->requeue(owner);
-        }
-
-        size_t getable_count(const std::string &qname)
-        {
-            QueueMessage::ptr qmp;
-            {
-                std::unique_lock<std::mutex> lock(_mutex);
-                auto it = _queue_msgs.find(qname);
-                if (it == _queue_msgs.end())
-                {
-                    DLOG("确认队列%s待推送消息数量失败，没有找到队列!", qname.c_str());
-                    return 0;
-                }
-                qmp = it->second;
-            }
-            return qmp->getable_count();
-        }
-
-        size_t total_count(const std::string &qname)
-        {
-            QueueMessage::ptr qmp;
-            {
-                std::unique_lock<std::mutex> lock(_mutex);
-                auto it = _queue_msgs.find(qname);
-                if (it == _queue_msgs.end())
-                {
-                    DLOG("确认队列%s总持久化消息数量失败，没有找到队列!", qname.c_str());
-                    return 0;
-                }
-                qmp = it->second;
-            }
-            return qmp->total_count();
-        }
-
-        size_t durable_count(const std::string &qname)
-        {
-            QueueMessage::ptr qmp;
-            {
-                std::unique_lock<std::mutex> lock(_mutex);
-                auto it = _queue_msgs.find(qname);
-                if (it == _queue_msgs.end())
-                {
-                    DLOG("确认队列%s有效持久化消息数量失败，没有找到队列!", qname.c_str());
-                    return 0;
-                }
-                qmp = it->second;
-            }
-            return qmp->durable_count();
-        }
-
-        size_t waitack_count(const std::string &qname)
-        {
-            QueueMessage::ptr qmp;
-            {
-                std::unique_lock<std::mutex> lock(_mutex);
-                auto it = _queue_msgs.find(qname);
-                if (it == _queue_msgs.end())
-                {
-                    DLOG("确认队列%s待确认消息数量失败，没有找到队列!", qname.c_str());
-                    return 0;
-                }
-                qmp = it->second;
-            }
-            return qmp->waitack_count();
         }
 
     private:
-        QueueMessage::ptr findQueue(const std::string &qname)
-        {
-            std::lock_guard<std::mutex> lock(_mutex);
-            auto it = _queue_msgs.find(qname);
-            return it == _queue_msgs.end() ? nullptr : it->second;
-        }
-
-
-        std::mutex _mutex;
-        std::string _basedir;                                           // 基础目录
-        std::unordered_map<std::string, QueueMessage::ptr> _queue_msgs; // 队列名称->队列对象
+        std::string _directory;
+        DiskExecutor _disk;
+        std::unordered_map<std::string, QueueMessage::ptr> _queues;
     };
 }
-
 #endif

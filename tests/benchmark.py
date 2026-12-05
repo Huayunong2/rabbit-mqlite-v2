@@ -26,8 +26,8 @@ def wait_for_port(process, port):
     raise RuntimeError("等待服务端超时")
 
 
-def sample(server, port, publishers, consumers, messages, durable, legacy):
-    with tempfile.TemporaryDirectory(prefix="mq-bench-") as directory:
+def sample(server, port, publishers, consumers, messages, durable, legacy, data_root):
+    with tempfile.TemporaryDirectory(prefix="mq-bench-", dir=data_root) as directory:
         args = [str(server)]
         if not legacy:
             args += [str(port), "data"]
@@ -65,9 +65,16 @@ def free_port():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--legacy-server", type=pathlib.Path)
+    controls = parser.add_mutually_exclusive_group()
+    controls.add_argument("--legacy-server", type=pathlib.Path)
+    controls.add_argument("--baseline-server", type=pathlib.Path,
+                          help="按新版参数启动对照服务端，并同时对照持久化场景")
+    parser.add_argument("--data-root", type=pathlib.Path,
+                        help="临时数据目录的父目录，可指定真实磁盘的挂载点")
     parser.add_argument("--samples", type=int, default=5)
     args = parser.parse_args()
+    if args.samples < 1 or args.samples > 100:
+        parser.error("--samples 必须在 1 至 100 之间")
     current = ROOT / "mqserver" / "mq_server"
     writer = None
     # 旧版不作持久化对照：它没有等消息同步到磁盘，对比不是同一语义。
@@ -78,10 +85,12 @@ def main():
             versions = [("current", current, False)]
             if args.legacy_server and not durable:
                 versions.append(("legacy", args.legacy_server.resolve(), True))
-                if n % 2:
-                    versions.reverse()
+            if args.baseline_server:
+                versions.append(("baseline", args.baseline_server.resolve(), False))
+            if n % 2:
+                versions.reverse()
             for name, exe, legacy in versions:
-                row = sample(exe, 8889 if legacy else free_port(), publishers, consumers, messages, durable, legacy)
+                row = sample(exe, 8889 if legacy else free_port(), publishers, consumers, messages, durable, legacy, args.data_root)
                 row["sample"] = n
                 row = dict(version=name, publishers=publishers, consumers=consumers,
                            durable=int(durable), messages_per_publisher=messages, **row)

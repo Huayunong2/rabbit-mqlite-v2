@@ -195,6 +195,7 @@ PROTOBUF_CONSTEXPR basicAckRequest::basicAckRequest(
   , /*decltype(_impl_.cid_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
   , /*decltype(_impl_.queue_name_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
   , /*decltype(_impl_.message_id_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
+  , /*decltype(_impl_.delivery_tag_)*/uint64_t{0u}
   , /*decltype(_impl_._cached_size_)*/{}} {}
 struct basicAckRequestDefaultTypeInternal {
   PROTOBUF_CONSTEXPR basicAckRequestDefaultTypeInternal()
@@ -254,11 +255,47 @@ struct basicConsumeResponseDefaultTypeInternal {
   };
 };
 PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 basicConsumeResponseDefaultTypeInternal _basicConsumeResponse_default_instance_;
+PROTOBUF_CONSTEXPR queueStatsRequest::queueStatsRequest(
+    ::_pbi::ConstantInitialized): _impl_{
+    /*decltype(_impl_.rid_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
+  , /*decltype(_impl_.cid_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
+  , /*decltype(_impl_.queue_name_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
+  , /*decltype(_impl_._cached_size_)*/{}} {}
+struct queueStatsRequestDefaultTypeInternal {
+  PROTOBUF_CONSTEXPR queueStatsRequestDefaultTypeInternal()
+      : _instance(::_pbi::ConstantInitialized{}) {}
+  ~queueStatsRequestDefaultTypeInternal() {}
+  union {
+    queueStatsRequest _instance;
+  };
+};
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 queueStatsRequestDefaultTypeInternal _queueStatsRequest_default_instance_;
+PROTOBUF_CONSTEXPR QueueStats::QueueStats(
+    ::_pbi::ConstantInitialized): _impl_{
+    /*decltype(_impl_.ready_)*/uint64_t{0u}
+  , /*decltype(_impl_.unacked_)*/uint64_t{0u}
+  , /*decltype(_impl_.writing_)*/uint64_t{0u}
+  , /*decltype(_impl_.body_bytes_)*/uint64_t{0u}
+  , /*decltype(_impl_.redeliveries_)*/uint64_t{0u}
+  , /*decltype(_impl_.max_messages_)*/uint64_t{0u}
+  , /*decltype(_impl_.max_body_bytes_)*/uint64_t{0u}
+  , /*decltype(_impl_._cached_size_)*/{}} {}
+struct QueueStatsDefaultTypeInternal {
+  PROTOBUF_CONSTEXPR QueueStatsDefaultTypeInternal()
+      : _instance(::_pbi::ConstantInitialized{}) {}
+  ~QueueStatsDefaultTypeInternal() {}
+  union {
+    QueueStats _instance;
+  };
+};
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 QueueStatsDefaultTypeInternal _QueueStats_default_instance_;
 PROTOBUF_CONSTEXPR basicCommonResponse::basicCommonResponse(
     ::_pbi::ConstantInitialized): _impl_{
     /*decltype(_impl_.rid_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
   , /*decltype(_impl_.cid_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
+  , /*decltype(_impl_.stats_)*/nullptr
   , /*decltype(_impl_.ok_)*/false
+  , /*decltype(_impl_.code_)*/0
   , /*decltype(_impl_._cached_size_)*/{}} {}
 struct basicCommonResponseDefaultTypeInternal {
   PROTOBUF_CONSTEXPR basicCommonResponseDefaultTypeInternal()
@@ -270,8 +307,8 @@ struct basicCommonResponseDefaultTypeInternal {
 };
 PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 basicCommonResponseDefaultTypeInternal _basicCommonResponse_default_instance_;
 }  // namespace MQ
-static ::_pb::Metadata file_level_metadata_mq_5fproto_2eproto[16];
-static constexpr ::_pb::EnumDescriptor const** file_level_enum_descriptors_mq_5fproto_2eproto = nullptr;
+static ::_pb::Metadata file_level_metadata_mq_5fproto_2eproto[18];
+static const ::_pb::EnumDescriptor* file_level_enum_descriptors_mq_5fproto_2eproto[1];
 static constexpr ::_pb::ServiceDescriptor const** file_level_service_descriptors_mq_5fproto_2eproto = nullptr;
 
 const uint32_t TableStruct_mq_5fproto_2eproto::offsets[] PROTOBUF_SECTION_VARIABLE(protodesc_cold) = {
@@ -397,6 +434,7 @@ const uint32_t TableStruct_mq_5fproto_2eproto::offsets[] PROTOBUF_SECTION_VARIAB
   PROTOBUF_FIELD_OFFSET(::MQ::basicAckRequest, _impl_.cid_),
   PROTOBUF_FIELD_OFFSET(::MQ::basicAckRequest, _impl_.queue_name_),
   PROTOBUF_FIELD_OFFSET(::MQ::basicAckRequest, _impl_.message_id_),
+  PROTOBUF_FIELD_OFFSET(::MQ::basicAckRequest, _impl_.delivery_tag_),
   ~0u,  // no _has_bits_
   PROTOBUF_FIELD_OFFSET(::MQ::basicConsumeRequest, _internal_metadata_),
   ~0u,  // no _extensions_
@@ -429,6 +467,28 @@ const uint32_t TableStruct_mq_5fproto_2eproto::offsets[] PROTOBUF_SECTION_VARIAB
   PROTOBUF_FIELD_OFFSET(::MQ::basicConsumeResponse, _impl_.body_),
   PROTOBUF_FIELD_OFFSET(::MQ::basicConsumeResponse, _impl_.properties_),
   ~0u,  // no _has_bits_
+  PROTOBUF_FIELD_OFFSET(::MQ::queueStatsRequest, _internal_metadata_),
+  ~0u,  // no _extensions_
+  ~0u,  // no _oneof_case_
+  ~0u,  // no _weak_field_map_
+  ~0u,  // no _inlined_string_donated_
+  PROTOBUF_FIELD_OFFSET(::MQ::queueStatsRequest, _impl_.rid_),
+  PROTOBUF_FIELD_OFFSET(::MQ::queueStatsRequest, _impl_.cid_),
+  PROTOBUF_FIELD_OFFSET(::MQ::queueStatsRequest, _impl_.queue_name_),
+  ~0u,  // no _has_bits_
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _internal_metadata_),
+  ~0u,  // no _extensions_
+  ~0u,  // no _oneof_case_
+  ~0u,  // no _weak_field_map_
+  ~0u,  // no _inlined_string_donated_
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.ready_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.unacked_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.writing_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.body_bytes_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.redeliveries_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.max_messages_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.max_body_bytes_),
+  ~0u,  // no _has_bits_
   PROTOBUF_FIELD_OFFSET(::MQ::basicCommonResponse, _internal_metadata_),
   ~0u,  // no _extensions_
   ~0u,  // no _oneof_case_
@@ -437,6 +497,8 @@ const uint32_t TableStruct_mq_5fproto_2eproto::offsets[] PROTOBUF_SECTION_VARIAB
   PROTOBUF_FIELD_OFFSET(::MQ::basicCommonResponse, _impl_.rid_),
   PROTOBUF_FIELD_OFFSET(::MQ::basicCommonResponse, _impl_.cid_),
   PROTOBUF_FIELD_OFFSET(::MQ::basicCommonResponse, _impl_.ok_),
+  PROTOBUF_FIELD_OFFSET(::MQ::basicCommonResponse, _impl_.code_),
+  PROTOBUF_FIELD_OFFSET(::MQ::basicCommonResponse, _impl_.stats_),
 };
 static const ::_pbi::MigrationSchema schemas[] PROTOBUF_SECTION_VARIABLE(protodesc_cold) = {
   { 0, -1, -1, sizeof(::MQ::openChannelRequest)},
@@ -451,10 +513,12 @@ static const ::_pbi::MigrationSchema schemas[] PROTOBUF_SECTION_VARIABLE(protode
   { 91, -1, -1, sizeof(::MQ::queueUnBindRequest)},
   { 101, -1, -1, sizeof(::MQ::basicPublishRequest)},
   { 112, -1, -1, sizeof(::MQ::basicAckRequest)},
-  { 122, -1, -1, sizeof(::MQ::basicConsumeRequest)},
-  { 133, -1, -1, sizeof(::MQ::basicCancelRequest)},
-  { 143, -1, -1, sizeof(::MQ::basicConsumeResponse)},
-  { 153, -1, -1, sizeof(::MQ::basicCommonResponse)},
+  { 123, -1, -1, sizeof(::MQ::basicConsumeRequest)},
+  { 134, -1, -1, sizeof(::MQ::basicCancelRequest)},
+  { 144, -1, -1, sizeof(::MQ::basicConsumeResponse)},
+  { 154, -1, -1, sizeof(::MQ::queueStatsRequest)},
+  { 163, -1, -1, sizeof(::MQ::QueueStats)},
+  { 176, -1, -1, sizeof(::MQ::basicCommonResponse)},
 };
 
 static const ::_pb::Message* const file_default_instances[] = {
@@ -473,6 +537,8 @@ static const ::_pb::Message* const file_default_instances[] = {
   &::MQ::_basicConsumeRequest_default_instance_._instance,
   &::MQ::_basicCancelRequest_default_instance_._instance,
   &::MQ::_basicConsumeResponse_default_instance_._instance,
+  &::MQ::_queueStatsRequest_default_instance_._instance,
+  &::MQ::_QueueStats_default_instance_._instance,
   &::MQ::_basicCommonResponse_default_instance_._instance,
 };
 
@@ -503,28 +569,43 @@ const char descriptor_table_protodef_mq_5fproto_2eproto[] PROTOBUF_SECTION_VARIA
   "e\030\003 \001(\t\022\022\n\nqueue_name\030\004 \001(\t\"}\n\023basicPubl"
   "ishRequest\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022\025\n\r"
   "exchange_name\030\003 \001(\t\022\014\n\004body\030\004 \001(\t\022\'\n\npro"
-  "perties\030\005 \001(\0132\023.MQ.BasicProperties\"S\n\017ba"
+  "perties\030\005 \001(\0132\023.MQ.BasicProperties\"i\n\017ba"
   "sicAckRequest\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022"
-  "\022\n\nqueue_name\030\003 \001(\t\022\022\n\nmessage_id\030\004 \001(\t\""
-  "k\n\023basicConsumeRequest\022\013\n\003rid\030\001 \001(\t\022\013\n\003c"
-  "id\030\002 \001(\t\022\024\n\014consumer_tag\030\003 \001(\t\022\022\n\nqueue_"
-  "name\030\004 \001(\t\022\020\n\010auto_ack\030\005 \001(\010\"X\n\022basicCan"
-  "celRequest\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022\024\n\014"
-  "consumer_tag\030\003 \001(\t\022\022\n\nqueue_name\030\004 \001(\t\"p"
-  "\n\024basicConsumeResponse\022\013\n\003cid\030\001 \001(\t\022\024\n\014c"
-  "onsumer_tag\030\002 \001(\t\022\014\n\004body\030\003 \001(\t\022\'\n\nprope"
-  "rties\030\004 \001(\0132\023.MQ.BasicProperties\";\n\023basi"
-  "cCommonResponse\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001("
-  "\t\022\n\n\002ok\030\003 \001(\010b\006proto3"
+  "\022\n\nqueue_name\030\003 \001(\t\022\022\n\nmessage_id\030\004 \001(\t\022"
+  "\024\n\014delivery_tag\030\005 \001(\004\"k\n\023basicConsumeReq"
+  "uest\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022\024\n\014consum"
+  "er_tag\030\003 \001(\t\022\022\n\nqueue_name\030\004 \001(\t\022\020\n\010auto"
+  "_ack\030\005 \001(\010\"X\n\022basicCancelRequest\022\013\n\003rid\030"
+  "\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022\024\n\014consumer_tag\030\003 \001(\t"
+  "\022\022\n\nqueue_name\030\004 \001(\t\"p\n\024basicConsumeResp"
+  "onse\022\013\n\003cid\030\001 \001(\t\022\024\n\014consumer_tag\030\002 \001(\t\022"
+  "\014\n\004body\030\003 \001(\t\022\'\n\nproperties\030\004 \001(\0132\023.MQ.B"
+  "asicProperties\"A\n\021queueStatsRequest\022\013\n\003r"
+  "id\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022\022\n\nqueue_name\030\003 \001("
+  "\t\"\225\001\n\nQueueStats\022\r\n\005ready\030\001 \001(\004\022\017\n\007unack"
+  "ed\030\002 \001(\004\022\017\n\007writing\030\003 \001(\004\022\022\n\nbody_bytes\030"
+  "\004 \001(\004\022\024\n\014redeliveries\030\005 \001(\004\022\024\n\014max_messa"
+  "ges\030\006 \001(\004\022\026\n\016max_body_bytes\030\007 \001(\004\"x\n\023bas"
+  "icCommonResponse\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001"
+  "(\t\022\n\n\002ok\030\003 \001(\010\022\034\n\004code\030\004 \001(\0162\016.MQ.Result"
+  "Code\022\035\n\005stats\030\005 \001(\0132\016.MQ.QueueStats*\233\002\n\n"
+  "ResultCode\022\026\n\022RESULT_UNSPECIFIED\020\000\022\r\n\tRE"
+  "SULT_OK\020\001\022\024\n\020RESULT_NOT_FOUND\020\002\022\023\n\017RESUL"
+  "T_NO_ROUTE\020\003\022\025\n\021RESULT_QUEUE_FULL\020\004\022\027\n\023R"
+  "ESULT_DUPLICATE_ID\020\005\022\030\n\024RESULT_STORAGE_E"
+  "RROR\020\006\022\027\n\023RESULT_STORAGE_BUSY\020\007\022\024\n\020RESUL"
+  "T_STALE_ACK\020\010\022\022\n\016RESULT_INVALID\020\t\022\022\n\016RES"
+  "ULT_PARTIAL\020\n\022\032\n\026RESULT_TRANSPORT_ERROR\020"
+  "\013b\006proto3"
   ;
 static const ::_pbi::DescriptorTable* const descriptor_table_mq_5fproto_2eproto_deps[1] = {
   &::descriptor_table_mq_5fmsg_2eproto,
 };
 static ::_pbi::once_flag descriptor_table_mq_5fproto_2eproto_once;
 const ::_pbi::DescriptorTable descriptor_table_mq_5fproto_2eproto = {
-    false, false, 1541, descriptor_table_protodef_mq_5fproto_2eproto,
+    false, false, 2129, descriptor_table_protodef_mq_5fproto_2eproto,
     "mq_proto.proto",
-    &descriptor_table_mq_5fproto_2eproto_once, descriptor_table_mq_5fproto_2eproto_deps, 1, 16,
+    &descriptor_table_mq_5fproto_2eproto_once, descriptor_table_mq_5fproto_2eproto_deps, 1, 18,
     schemas, file_default_instances, TableStruct_mq_5fproto_2eproto::offsets,
     file_level_metadata_mq_5fproto_2eproto, file_level_enum_descriptors_mq_5fproto_2eproto,
     file_level_service_descriptors_mq_5fproto_2eproto,
@@ -536,6 +617,30 @@ PROTOBUF_ATTRIBUTE_WEAK const ::_pbi::DescriptorTable* descriptor_table_mq_5fpro
 // Force running AddDescriptors() at dynamic initialization time.
 PROTOBUF_ATTRIBUTE_INIT_PRIORITY2 static ::_pbi::AddDescriptorsRunner dynamic_init_dummy_mq_5fproto_2eproto(&descriptor_table_mq_5fproto_2eproto);
 namespace MQ {
+const ::PROTOBUF_NAMESPACE_ID::EnumDescriptor* ResultCode_descriptor() {
+  ::PROTOBUF_NAMESPACE_ID::internal::AssignDescriptors(&descriptor_table_mq_5fproto_2eproto);
+  return file_level_enum_descriptors_mq_5fproto_2eproto[0];
+}
+bool ResultCode_IsValid(int value) {
+  switch (value) {
+    case 0:
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+      return true;
+    default:
+      return false;
+  }
+}
+
 
 // ===================================================================
 
@@ -3767,6 +3872,7 @@ basicAckRequest::basicAckRequest(const basicAckRequest& from)
     , decltype(_impl_.cid_){}
     , decltype(_impl_.queue_name_){}
     , decltype(_impl_.message_id_){}
+    , decltype(_impl_.delivery_tag_){}
     , /*decltype(_impl_._cached_size_)*/{}};
 
   _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
@@ -3802,6 +3908,7 @@ basicAckRequest::basicAckRequest(const basicAckRequest& from)
     _this->_impl_.message_id_.Set(from._internal_message_id(), 
       _this->GetArenaForAllocation());
   }
+  _this->_impl_.delivery_tag_ = from._impl_.delivery_tag_;
   // @@protoc_insertion_point(copy_constructor:MQ.basicAckRequest)
 }
 
@@ -3814,6 +3921,7 @@ inline void basicAckRequest::SharedCtor(
     , decltype(_impl_.cid_){}
     , decltype(_impl_.queue_name_){}
     , decltype(_impl_.message_id_){}
+    , decltype(_impl_.delivery_tag_){uint64_t{0u}}
     , /*decltype(_impl_._cached_size_)*/{}
   };
   _impl_.rid_.InitDefault();
@@ -3865,6 +3973,7 @@ void basicAckRequest::Clear() {
   _impl_.cid_.ClearToEmpty();
   _impl_.queue_name_.ClearToEmpty();
   _impl_.message_id_.ClearToEmpty();
+  _impl_.delivery_tag_ = uint64_t{0u};
   _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
 }
 
@@ -3911,6 +4020,14 @@ const char* basicAckRequest::_InternalParse(const char* ptr, ::_pbi::ParseContex
           ptr = ::_pbi::InlineGreedyStringParser(str, ptr, ctx);
           CHK_(ptr);
           CHK_(::_pbi::VerifyUTF8(str, "MQ.basicAckRequest.message_id"));
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 delivery_tag = 5;
+      case 5:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 40)) {
+          _impl_.delivery_tag_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
         } else
           goto handle_unusual;
         continue;
@@ -3983,6 +4100,12 @@ uint8_t* basicAckRequest::_InternalSerialize(
         4, this->_internal_message_id(), target);
   }
 
+  // uint64 delivery_tag = 5;
+  if (this->_internal_delivery_tag() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(5, this->_internal_delivery_tag(), target);
+  }
+
   if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
     target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
         _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
@@ -4027,6 +4150,11 @@ size_t basicAckRequest::ByteSizeLong() const {
         this->_internal_message_id());
   }
 
+  // uint64 delivery_tag = 5;
+  if (this->_internal_delivery_tag() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_delivery_tag());
+  }
+
   return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
 }
 
@@ -4056,6 +4184,9 @@ void basicAckRequest::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const 
   }
   if (!from._internal_message_id().empty()) {
     _this->_internal_set_message_id(from._internal_message_id());
+  }
+  if (from._internal_delivery_tag() != 0) {
+    _this->_internal_set_delivery_tag(from._internal_delivery_tag());
   }
   _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
 }
@@ -4092,6 +4223,7 @@ void basicAckRequest::InternalSwap(basicAckRequest* other) {
       &_impl_.message_id_, lhs_arena,
       &other->_impl_.message_id_, rhs_arena
   );
+  swap(_impl_.delivery_tag_, other->_impl_.delivery_tag_);
 }
 
 ::PROTOBUF_NAMESPACE_ID::Metadata basicAckRequest::GetMetadata() const {
@@ -5186,23 +5318,23 @@ void basicConsumeResponse::InternalSwap(basicConsumeResponse* other) {
 
 // ===================================================================
 
-class basicCommonResponse::_Internal {
+class queueStatsRequest::_Internal {
  public:
 };
 
-basicCommonResponse::basicCommonResponse(::PROTOBUF_NAMESPACE_ID::Arena* arena,
+queueStatsRequest::queueStatsRequest(::PROTOBUF_NAMESPACE_ID::Arena* arena,
                          bool is_message_owned)
   : ::PROTOBUF_NAMESPACE_ID::Message(arena, is_message_owned) {
   SharedCtor(arena, is_message_owned);
-  // @@protoc_insertion_point(arena_constructor:MQ.basicCommonResponse)
+  // @@protoc_insertion_point(arena_constructor:MQ.queueStatsRequest)
 }
-basicCommonResponse::basicCommonResponse(const basicCommonResponse& from)
+queueStatsRequest::queueStatsRequest(const queueStatsRequest& from)
   : ::PROTOBUF_NAMESPACE_ID::Message() {
-  basicCommonResponse* const _this = this; (void)_this;
+  queueStatsRequest* const _this = this; (void)_this;
   new (&_impl_) Impl_{
       decltype(_impl_.rid_){}
     , decltype(_impl_.cid_){}
-    , decltype(_impl_.ok_){}
+    , decltype(_impl_.queue_name_){}
     , /*decltype(_impl_._cached_size_)*/{}};
 
   _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
@@ -5222,7 +5354,653 @@ basicCommonResponse::basicCommonResponse(const basicCommonResponse& from)
     _this->_impl_.cid_.Set(from._internal_cid(), 
       _this->GetArenaForAllocation());
   }
-  _this->_impl_.ok_ = from._impl_.ok_;
+  _impl_.queue_name_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.queue_name_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (!from._internal_queue_name().empty()) {
+    _this->_impl_.queue_name_.Set(from._internal_queue_name(), 
+      _this->GetArenaForAllocation());
+  }
+  // @@protoc_insertion_point(copy_constructor:MQ.queueStatsRequest)
+}
+
+inline void queueStatsRequest::SharedCtor(
+    ::_pb::Arena* arena, bool is_message_owned) {
+  (void)arena;
+  (void)is_message_owned;
+  new (&_impl_) Impl_{
+      decltype(_impl_.rid_){}
+    , decltype(_impl_.cid_){}
+    , decltype(_impl_.queue_name_){}
+    , /*decltype(_impl_._cached_size_)*/{}
+  };
+  _impl_.rid_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.rid_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  _impl_.cid_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.cid_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  _impl_.queue_name_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.queue_name_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+}
+
+queueStatsRequest::~queueStatsRequest() {
+  // @@protoc_insertion_point(destructor:MQ.queueStatsRequest)
+  if (auto *arena = _internal_metadata_.DeleteReturnArena<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>()) {
+  (void)arena;
+    return;
+  }
+  SharedDtor();
+}
+
+inline void queueStatsRequest::SharedDtor() {
+  GOOGLE_DCHECK(GetArenaForAllocation() == nullptr);
+  _impl_.rid_.Destroy();
+  _impl_.cid_.Destroy();
+  _impl_.queue_name_.Destroy();
+}
+
+void queueStatsRequest::SetCachedSize(int size) const {
+  _impl_._cached_size_.Set(size);
+}
+
+void queueStatsRequest::Clear() {
+// @@protoc_insertion_point(message_clear_start:MQ.queueStatsRequest)
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  _impl_.rid_.ClearToEmpty();
+  _impl_.cid_.ClearToEmpty();
+  _impl_.queue_name_.ClearToEmpty();
+  _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
+}
+
+const char* queueStatsRequest::_InternalParse(const char* ptr, ::_pbi::ParseContext* ctx) {
+#define CHK_(x) if (PROTOBUF_PREDICT_FALSE(!(x))) goto failure
+  while (!ctx->Done(&ptr)) {
+    uint32_t tag;
+    ptr = ::_pbi::ReadTag(ptr, &tag);
+    switch (tag >> 3) {
+      // string rid = 1;
+      case 1:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 10)) {
+          auto str = _internal_mutable_rid();
+          ptr = ::_pbi::InlineGreedyStringParser(str, ptr, ctx);
+          CHK_(ptr);
+          CHK_(::_pbi::VerifyUTF8(str, "MQ.queueStatsRequest.rid"));
+        } else
+          goto handle_unusual;
+        continue;
+      // string cid = 2;
+      case 2:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 18)) {
+          auto str = _internal_mutable_cid();
+          ptr = ::_pbi::InlineGreedyStringParser(str, ptr, ctx);
+          CHK_(ptr);
+          CHK_(::_pbi::VerifyUTF8(str, "MQ.queueStatsRequest.cid"));
+        } else
+          goto handle_unusual;
+        continue;
+      // string queue_name = 3;
+      case 3:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 26)) {
+          auto str = _internal_mutable_queue_name();
+          ptr = ::_pbi::InlineGreedyStringParser(str, ptr, ctx);
+          CHK_(ptr);
+          CHK_(::_pbi::VerifyUTF8(str, "MQ.queueStatsRequest.queue_name"));
+        } else
+          goto handle_unusual;
+        continue;
+      default:
+        goto handle_unusual;
+    }  // switch
+  handle_unusual:
+    if ((tag == 0) || ((tag & 7) == 4)) {
+      CHK_(ptr);
+      ctx->SetLastTag(tag);
+      goto message_done;
+    }
+    ptr = UnknownFieldParse(
+        tag,
+        _internal_metadata_.mutable_unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(),
+        ptr, ctx);
+    CHK_(ptr != nullptr);
+  }  // while
+message_done:
+  return ptr;
+failure:
+  ptr = nullptr;
+  goto message_done;
+#undef CHK_
+}
+
+uint8_t* queueStatsRequest::_InternalSerialize(
+    uint8_t* target, ::PROTOBUF_NAMESPACE_ID::io::EpsCopyOutputStream* stream) const {
+  // @@protoc_insertion_point(serialize_to_array_start:MQ.queueStatsRequest)
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  // string rid = 1;
+  if (!this->_internal_rid().empty()) {
+    ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::VerifyUtf8String(
+      this->_internal_rid().data(), static_cast<int>(this->_internal_rid().length()),
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::SERIALIZE,
+      "MQ.queueStatsRequest.rid");
+    target = stream->WriteStringMaybeAliased(
+        1, this->_internal_rid(), target);
+  }
+
+  // string cid = 2;
+  if (!this->_internal_cid().empty()) {
+    ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::VerifyUtf8String(
+      this->_internal_cid().data(), static_cast<int>(this->_internal_cid().length()),
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::SERIALIZE,
+      "MQ.queueStatsRequest.cid");
+    target = stream->WriteStringMaybeAliased(
+        2, this->_internal_cid(), target);
+  }
+
+  // string queue_name = 3;
+  if (!this->_internal_queue_name().empty()) {
+    ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::VerifyUtf8String(
+      this->_internal_queue_name().data(), static_cast<int>(this->_internal_queue_name().length()),
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::SERIALIZE,
+      "MQ.queueStatsRequest.queue_name");
+    target = stream->WriteStringMaybeAliased(
+        3, this->_internal_queue_name(), target);
+  }
+
+  if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
+    target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+        _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:MQ.queueStatsRequest)
+  return target;
+}
+
+size_t queueStatsRequest::ByteSizeLong() const {
+// @@protoc_insertion_point(message_byte_size_start:MQ.queueStatsRequest)
+  size_t total_size = 0;
+
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  // string rid = 1;
+  if (!this->_internal_rid().empty()) {
+    total_size += 1 +
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::StringSize(
+        this->_internal_rid());
+  }
+
+  // string cid = 2;
+  if (!this->_internal_cid().empty()) {
+    total_size += 1 +
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::StringSize(
+        this->_internal_cid());
+  }
+
+  // string queue_name = 3;
+  if (!this->_internal_queue_name().empty()) {
+    total_size += 1 +
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::StringSize(
+        this->_internal_queue_name());
+  }
+
+  return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
+}
+
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData queueStatsRequest::_class_data_ = {
+    ::PROTOBUF_NAMESPACE_ID::Message::CopyWithSourceCheck,
+    queueStatsRequest::MergeImpl
+};
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*queueStatsRequest::GetClassData() const { return &_class_data_; }
+
+
+void queueStatsRequest::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg) {
+  auto* const _this = static_cast<queueStatsRequest*>(&to_msg);
+  auto& from = static_cast<const queueStatsRequest&>(from_msg);
+  // @@protoc_insertion_point(class_specific_merge_from_start:MQ.queueStatsRequest)
+  GOOGLE_DCHECK_NE(&from, _this);
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  if (!from._internal_rid().empty()) {
+    _this->_internal_set_rid(from._internal_rid());
+  }
+  if (!from._internal_cid().empty()) {
+    _this->_internal_set_cid(from._internal_cid());
+  }
+  if (!from._internal_queue_name().empty()) {
+    _this->_internal_set_queue_name(from._internal_queue_name());
+  }
+  _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+}
+
+void queueStatsRequest::CopyFrom(const queueStatsRequest& from) {
+// @@protoc_insertion_point(class_specific_copy_from_start:MQ.queueStatsRequest)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+bool queueStatsRequest::IsInitialized() const {
+  return true;
+}
+
+void queueStatsRequest::InternalSwap(queueStatsRequest* other) {
+  using std::swap;
+  auto* lhs_arena = GetArenaForAllocation();
+  auto* rhs_arena = other->GetArenaForAllocation();
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr::InternalSwap(
+      &_impl_.rid_, lhs_arena,
+      &other->_impl_.rid_, rhs_arena
+  );
+  ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr::InternalSwap(
+      &_impl_.cid_, lhs_arena,
+      &other->_impl_.cid_, rhs_arena
+  );
+  ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr::InternalSwap(
+      &_impl_.queue_name_, lhs_arena,
+      &other->_impl_.queue_name_, rhs_arena
+  );
+}
+
+::PROTOBUF_NAMESPACE_ID::Metadata queueStatsRequest::GetMetadata() const {
+  return ::_pbi::AssignDescriptors(
+      &descriptor_table_mq_5fproto_2eproto_getter, &descriptor_table_mq_5fproto_2eproto_once,
+      file_level_metadata_mq_5fproto_2eproto[15]);
+}
+
+// ===================================================================
+
+class QueueStats::_Internal {
+ public:
+};
+
+QueueStats::QueueStats(::PROTOBUF_NAMESPACE_ID::Arena* arena,
+                         bool is_message_owned)
+  : ::PROTOBUF_NAMESPACE_ID::Message(arena, is_message_owned) {
+  SharedCtor(arena, is_message_owned);
+  // @@protoc_insertion_point(arena_constructor:MQ.QueueStats)
+}
+QueueStats::QueueStats(const QueueStats& from)
+  : ::PROTOBUF_NAMESPACE_ID::Message() {
+  QueueStats* const _this = this; (void)_this;
+  new (&_impl_) Impl_{
+      decltype(_impl_.ready_){}
+    , decltype(_impl_.unacked_){}
+    , decltype(_impl_.writing_){}
+    , decltype(_impl_.body_bytes_){}
+    , decltype(_impl_.redeliveries_){}
+    , decltype(_impl_.max_messages_){}
+    , decltype(_impl_.max_body_bytes_){}
+    , /*decltype(_impl_._cached_size_)*/{}};
+
+  _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+  ::memcpy(&_impl_.ready_, &from._impl_.ready_,
+    static_cast<size_t>(reinterpret_cast<char*>(&_impl_.max_body_bytes_) -
+    reinterpret_cast<char*>(&_impl_.ready_)) + sizeof(_impl_.max_body_bytes_));
+  // @@protoc_insertion_point(copy_constructor:MQ.QueueStats)
+}
+
+inline void QueueStats::SharedCtor(
+    ::_pb::Arena* arena, bool is_message_owned) {
+  (void)arena;
+  (void)is_message_owned;
+  new (&_impl_) Impl_{
+      decltype(_impl_.ready_){uint64_t{0u}}
+    , decltype(_impl_.unacked_){uint64_t{0u}}
+    , decltype(_impl_.writing_){uint64_t{0u}}
+    , decltype(_impl_.body_bytes_){uint64_t{0u}}
+    , decltype(_impl_.redeliveries_){uint64_t{0u}}
+    , decltype(_impl_.max_messages_){uint64_t{0u}}
+    , decltype(_impl_.max_body_bytes_){uint64_t{0u}}
+    , /*decltype(_impl_._cached_size_)*/{}
+  };
+}
+
+QueueStats::~QueueStats() {
+  // @@protoc_insertion_point(destructor:MQ.QueueStats)
+  if (auto *arena = _internal_metadata_.DeleteReturnArena<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>()) {
+  (void)arena;
+    return;
+  }
+  SharedDtor();
+}
+
+inline void QueueStats::SharedDtor() {
+  GOOGLE_DCHECK(GetArenaForAllocation() == nullptr);
+}
+
+void QueueStats::SetCachedSize(int size) const {
+  _impl_._cached_size_.Set(size);
+}
+
+void QueueStats::Clear() {
+// @@protoc_insertion_point(message_clear_start:MQ.QueueStats)
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  ::memset(&_impl_.ready_, 0, static_cast<size_t>(
+      reinterpret_cast<char*>(&_impl_.max_body_bytes_) -
+      reinterpret_cast<char*>(&_impl_.ready_)) + sizeof(_impl_.max_body_bytes_));
+  _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
+}
+
+const char* QueueStats::_InternalParse(const char* ptr, ::_pbi::ParseContext* ctx) {
+#define CHK_(x) if (PROTOBUF_PREDICT_FALSE(!(x))) goto failure
+  while (!ctx->Done(&ptr)) {
+    uint32_t tag;
+    ptr = ::_pbi::ReadTag(ptr, &tag);
+    switch (tag >> 3) {
+      // uint64 ready = 1;
+      case 1:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 8)) {
+          _impl_.ready_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 unacked = 2;
+      case 2:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 16)) {
+          _impl_.unacked_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 writing = 3;
+      case 3:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 24)) {
+          _impl_.writing_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 body_bytes = 4;
+      case 4:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 32)) {
+          _impl_.body_bytes_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 redeliveries = 5;
+      case 5:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 40)) {
+          _impl_.redeliveries_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 max_messages = 6;
+      case 6:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 48)) {
+          _impl_.max_messages_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 max_body_bytes = 7;
+      case 7:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 56)) {
+          _impl_.max_body_bytes_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      default:
+        goto handle_unusual;
+    }  // switch
+  handle_unusual:
+    if ((tag == 0) || ((tag & 7) == 4)) {
+      CHK_(ptr);
+      ctx->SetLastTag(tag);
+      goto message_done;
+    }
+    ptr = UnknownFieldParse(
+        tag,
+        _internal_metadata_.mutable_unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(),
+        ptr, ctx);
+    CHK_(ptr != nullptr);
+  }  // while
+message_done:
+  return ptr;
+failure:
+  ptr = nullptr;
+  goto message_done;
+#undef CHK_
+}
+
+uint8_t* QueueStats::_InternalSerialize(
+    uint8_t* target, ::PROTOBUF_NAMESPACE_ID::io::EpsCopyOutputStream* stream) const {
+  // @@protoc_insertion_point(serialize_to_array_start:MQ.QueueStats)
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  // uint64 ready = 1;
+  if (this->_internal_ready() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(1, this->_internal_ready(), target);
+  }
+
+  // uint64 unacked = 2;
+  if (this->_internal_unacked() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(2, this->_internal_unacked(), target);
+  }
+
+  // uint64 writing = 3;
+  if (this->_internal_writing() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(3, this->_internal_writing(), target);
+  }
+
+  // uint64 body_bytes = 4;
+  if (this->_internal_body_bytes() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(4, this->_internal_body_bytes(), target);
+  }
+
+  // uint64 redeliveries = 5;
+  if (this->_internal_redeliveries() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(5, this->_internal_redeliveries(), target);
+  }
+
+  // uint64 max_messages = 6;
+  if (this->_internal_max_messages() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(6, this->_internal_max_messages(), target);
+  }
+
+  // uint64 max_body_bytes = 7;
+  if (this->_internal_max_body_bytes() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(7, this->_internal_max_body_bytes(), target);
+  }
+
+  if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
+    target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+        _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:MQ.QueueStats)
+  return target;
+}
+
+size_t QueueStats::ByteSizeLong() const {
+// @@protoc_insertion_point(message_byte_size_start:MQ.QueueStats)
+  size_t total_size = 0;
+
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  // uint64 ready = 1;
+  if (this->_internal_ready() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_ready());
+  }
+
+  // uint64 unacked = 2;
+  if (this->_internal_unacked() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_unacked());
+  }
+
+  // uint64 writing = 3;
+  if (this->_internal_writing() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_writing());
+  }
+
+  // uint64 body_bytes = 4;
+  if (this->_internal_body_bytes() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_body_bytes());
+  }
+
+  // uint64 redeliveries = 5;
+  if (this->_internal_redeliveries() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_redeliveries());
+  }
+
+  // uint64 max_messages = 6;
+  if (this->_internal_max_messages() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_max_messages());
+  }
+
+  // uint64 max_body_bytes = 7;
+  if (this->_internal_max_body_bytes() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_max_body_bytes());
+  }
+
+  return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
+}
+
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData QueueStats::_class_data_ = {
+    ::PROTOBUF_NAMESPACE_ID::Message::CopyWithSourceCheck,
+    QueueStats::MergeImpl
+};
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*QueueStats::GetClassData() const { return &_class_data_; }
+
+
+void QueueStats::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg) {
+  auto* const _this = static_cast<QueueStats*>(&to_msg);
+  auto& from = static_cast<const QueueStats&>(from_msg);
+  // @@protoc_insertion_point(class_specific_merge_from_start:MQ.QueueStats)
+  GOOGLE_DCHECK_NE(&from, _this);
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  if (from._internal_ready() != 0) {
+    _this->_internal_set_ready(from._internal_ready());
+  }
+  if (from._internal_unacked() != 0) {
+    _this->_internal_set_unacked(from._internal_unacked());
+  }
+  if (from._internal_writing() != 0) {
+    _this->_internal_set_writing(from._internal_writing());
+  }
+  if (from._internal_body_bytes() != 0) {
+    _this->_internal_set_body_bytes(from._internal_body_bytes());
+  }
+  if (from._internal_redeliveries() != 0) {
+    _this->_internal_set_redeliveries(from._internal_redeliveries());
+  }
+  if (from._internal_max_messages() != 0) {
+    _this->_internal_set_max_messages(from._internal_max_messages());
+  }
+  if (from._internal_max_body_bytes() != 0) {
+    _this->_internal_set_max_body_bytes(from._internal_max_body_bytes());
+  }
+  _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+}
+
+void QueueStats::CopyFrom(const QueueStats& from) {
+// @@protoc_insertion_point(class_specific_copy_from_start:MQ.QueueStats)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+bool QueueStats::IsInitialized() const {
+  return true;
+}
+
+void QueueStats::InternalSwap(QueueStats* other) {
+  using std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  ::PROTOBUF_NAMESPACE_ID::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(QueueStats, _impl_.max_body_bytes_)
+      + sizeof(QueueStats::_impl_.max_body_bytes_)
+      - PROTOBUF_FIELD_OFFSET(QueueStats, _impl_.ready_)>(
+          reinterpret_cast<char*>(&_impl_.ready_),
+          reinterpret_cast<char*>(&other->_impl_.ready_));
+}
+
+::PROTOBUF_NAMESPACE_ID::Metadata QueueStats::GetMetadata() const {
+  return ::_pbi::AssignDescriptors(
+      &descriptor_table_mq_5fproto_2eproto_getter, &descriptor_table_mq_5fproto_2eproto_once,
+      file_level_metadata_mq_5fproto_2eproto[16]);
+}
+
+// ===================================================================
+
+class basicCommonResponse::_Internal {
+ public:
+  static const ::MQ::QueueStats& stats(const basicCommonResponse* msg);
+};
+
+const ::MQ::QueueStats&
+basicCommonResponse::_Internal::stats(const basicCommonResponse* msg) {
+  return *msg->_impl_.stats_;
+}
+basicCommonResponse::basicCommonResponse(::PROTOBUF_NAMESPACE_ID::Arena* arena,
+                         bool is_message_owned)
+  : ::PROTOBUF_NAMESPACE_ID::Message(arena, is_message_owned) {
+  SharedCtor(arena, is_message_owned);
+  // @@protoc_insertion_point(arena_constructor:MQ.basicCommonResponse)
+}
+basicCommonResponse::basicCommonResponse(const basicCommonResponse& from)
+  : ::PROTOBUF_NAMESPACE_ID::Message() {
+  basicCommonResponse* const _this = this; (void)_this;
+  new (&_impl_) Impl_{
+      decltype(_impl_.rid_){}
+    , decltype(_impl_.cid_){}
+    , decltype(_impl_.stats_){nullptr}
+    , decltype(_impl_.ok_){}
+    , decltype(_impl_.code_){}
+    , /*decltype(_impl_._cached_size_)*/{}};
+
+  _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+  _impl_.rid_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.rid_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (!from._internal_rid().empty()) {
+    _this->_impl_.rid_.Set(from._internal_rid(), 
+      _this->GetArenaForAllocation());
+  }
+  _impl_.cid_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.cid_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (!from._internal_cid().empty()) {
+    _this->_impl_.cid_.Set(from._internal_cid(), 
+      _this->GetArenaForAllocation());
+  }
+  if (from._internal_has_stats()) {
+    _this->_impl_.stats_ = new ::MQ::QueueStats(*from._impl_.stats_);
+  }
+  ::memcpy(&_impl_.ok_, &from._impl_.ok_,
+    static_cast<size_t>(reinterpret_cast<char*>(&_impl_.code_) -
+    reinterpret_cast<char*>(&_impl_.ok_)) + sizeof(_impl_.code_));
   // @@protoc_insertion_point(copy_constructor:MQ.basicCommonResponse)
 }
 
@@ -5233,7 +6011,9 @@ inline void basicCommonResponse::SharedCtor(
   new (&_impl_) Impl_{
       decltype(_impl_.rid_){}
     , decltype(_impl_.cid_){}
+    , decltype(_impl_.stats_){nullptr}
     , decltype(_impl_.ok_){false}
+    , decltype(_impl_.code_){0}
     , /*decltype(_impl_._cached_size_)*/{}
   };
   _impl_.rid_.InitDefault();
@@ -5259,6 +6039,7 @@ inline void basicCommonResponse::SharedDtor() {
   GOOGLE_DCHECK(GetArenaForAllocation() == nullptr);
   _impl_.rid_.Destroy();
   _impl_.cid_.Destroy();
+  if (this != internal_default_instance()) delete _impl_.stats_;
 }
 
 void basicCommonResponse::SetCachedSize(int size) const {
@@ -5273,7 +6054,13 @@ void basicCommonResponse::Clear() {
 
   _impl_.rid_.ClearToEmpty();
   _impl_.cid_.ClearToEmpty();
-  _impl_.ok_ = false;
+  if (GetArenaForAllocation() == nullptr && _impl_.stats_ != nullptr) {
+    delete _impl_.stats_;
+  }
+  _impl_.stats_ = nullptr;
+  ::memset(&_impl_.ok_, 0, static_cast<size_t>(
+      reinterpret_cast<char*>(&_impl_.code_) -
+      reinterpret_cast<char*>(&_impl_.ok_)) + sizeof(_impl_.code_));
   _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
 }
 
@@ -5307,6 +6094,23 @@ const char* basicCommonResponse::_InternalParse(const char* ptr, ::_pbi::ParseCo
       case 3:
         if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 24)) {
           _impl_.ok_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // .MQ.ResultCode code = 4;
+      case 4:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 32)) {
+          uint64_t val = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+          _internal_set_code(static_cast<::MQ::ResultCode>(val));
+        } else
+          goto handle_unusual;
+        continue;
+      // .MQ.QueueStats stats = 5;
+      case 5:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 42)) {
+          ptr = ctx->ParseMessage(_internal_mutable_stats(), ptr);
           CHK_(ptr);
         } else
           goto handle_unusual;
@@ -5366,6 +6170,20 @@ uint8_t* basicCommonResponse::_InternalSerialize(
     target = ::_pbi::WireFormatLite::WriteBoolToArray(3, this->_internal_ok(), target);
   }
 
+  // .MQ.ResultCode code = 4;
+  if (this->_internal_code() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteEnumToArray(
+      4, this->_internal_code(), target);
+  }
+
+  // .MQ.QueueStats stats = 5;
+  if (this->_internal_has_stats()) {
+    target = ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::
+      InternalWriteMessage(5, _Internal::stats(this),
+        _Internal::stats(this).GetCachedSize(), target, stream);
+  }
+
   if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
     target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
         _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
@@ -5396,9 +6214,22 @@ size_t basicCommonResponse::ByteSizeLong() const {
         this->_internal_cid());
   }
 
+  // .MQ.QueueStats stats = 5;
+  if (this->_internal_has_stats()) {
+    total_size += 1 +
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::MessageSize(
+        *_impl_.stats_);
+  }
+
   // bool ok = 3;
   if (this->_internal_ok() != 0) {
     total_size += 1 + 1;
+  }
+
+  // .MQ.ResultCode code = 4;
+  if (this->_internal_code() != 0) {
+    total_size += 1 +
+      ::_pbi::WireFormatLite::EnumSize(this->_internal_code());
   }
 
   return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
@@ -5425,8 +6256,15 @@ void basicCommonResponse::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, co
   if (!from._internal_cid().empty()) {
     _this->_internal_set_cid(from._internal_cid());
   }
+  if (from._internal_has_stats()) {
+    _this->_internal_mutable_stats()->::MQ::QueueStats::MergeFrom(
+        from._internal_stats());
+  }
   if (from._internal_ok() != 0) {
     _this->_internal_set_ok(from._internal_ok());
+  }
+  if (from._internal_code() != 0) {
+    _this->_internal_set_code(from._internal_code());
   }
   _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
 }
@@ -5455,13 +6293,18 @@ void basicCommonResponse::InternalSwap(basicCommonResponse* other) {
       &_impl_.cid_, lhs_arena,
       &other->_impl_.cid_, rhs_arena
   );
-  swap(_impl_.ok_, other->_impl_.ok_);
+  ::PROTOBUF_NAMESPACE_ID::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(basicCommonResponse, _impl_.code_)
+      + sizeof(basicCommonResponse::_impl_.code_)
+      - PROTOBUF_FIELD_OFFSET(basicCommonResponse, _impl_.stats_)>(
+          reinterpret_cast<char*>(&_impl_.stats_),
+          reinterpret_cast<char*>(&other->_impl_.stats_));
 }
 
 ::PROTOBUF_NAMESPACE_ID::Metadata basicCommonResponse::GetMetadata() const {
   return ::_pbi::AssignDescriptors(
       &descriptor_table_mq_5fproto_2eproto_getter, &descriptor_table_mq_5fproto_2eproto_once,
-      file_level_metadata_mq_5fproto_2eproto[15]);
+      file_level_metadata_mq_5fproto_2eproto[17]);
 }
 
 // @@protoc_insertion_point(namespace_scope)
@@ -5526,6 +6369,14 @@ Arena::CreateMaybeMessage< ::MQ::basicCancelRequest >(Arena* arena) {
 template<> PROTOBUF_NOINLINE ::MQ::basicConsumeResponse*
 Arena::CreateMaybeMessage< ::MQ::basicConsumeResponse >(Arena* arena) {
   return Arena::CreateMessageInternal< ::MQ::basicConsumeResponse >(arena);
+}
+template<> PROTOBUF_NOINLINE ::MQ::queueStatsRequest*
+Arena::CreateMaybeMessage< ::MQ::queueStatsRequest >(Arena* arena) {
+  return Arena::CreateMessageInternal< ::MQ::queueStatsRequest >(arena);
+}
+template<> PROTOBUF_NOINLINE ::MQ::QueueStats*
+Arena::CreateMaybeMessage< ::MQ::QueueStats >(Arena* arena) {
+  return Arena::CreateMessageInternal< ::MQ::QueueStats >(arena);
 }
 template<> PROTOBUF_NOINLINE ::MQ::basicCommonResponse*
 Arena::CreateMaybeMessage< ::MQ::basicCommonResponse >(Arena* arena) {

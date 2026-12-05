@@ -135,37 +135,57 @@ namespace MQ
             return request(req);
         }
 
-        bool basicPublish(
-            const std::string &ename,
-            const BasicProperties *bp,
-            const std::string &body)
+        bool basicPublish(const std::string &exchange, const BasicProperties *bp, const std::string &body)
         {
-            std::string rid = UUIDHelper::uuid();
-            basicPublishRequest req;
-            req.set_rid(rid);
-            req.set_cid(_cid);
-            req.set_body(body);
-            req.set_exchange_name(ename);
-            if (bp != nullptr)
-            {
-                req.mutable_properties()->set_id(bp->id());
-                req.mutable_properties()->set_delivery_mode(bp->delivery_mode());
-                req.mutable_properties()->set_routing_key(bp->routing_key());
-            }
-            return request(req);
+            return publishStatus(exchange, bp, body) == RESULT_OK;
         }
 
-        bool basicAck(const std::string &msgid)
+        ResultCode publishStatus(const std::string &exchange, const BasicProperties *bp,
+                                 const std::string &body)
+        {
+            basicPublishRequest req;
+            req.set_rid(UUIDHelper::uuid());
+            req.set_cid(_cid);
+            req.set_body(body);
+            req.set_exchange_name(exchange);
+            if (bp)
+            {
+                *req.mutable_properties() = *bp;
+                req.mutable_properties()->clear_delivery_tag();
+            }
+            return responseCode(response(req));
+        }
+
+        bool basicAck(const BasicProperties &delivery)
+        {
+            return ackStatus(delivery.id(), delivery.delivery_tag()) == RESULT_OK;
+        }
+
+        ResultCode ackStatus(const std::string &msgid, uint64_t delivery_tag)
         {
             auto consumer = currentConsumer();
             if (!consumer || consumer->auto_ack)
-                return false;
+                return RESULT_INVALID;
             basicAckRequest req;
             req.set_rid(UUIDHelper::uuid());
             req.set_cid(_cid);
             req.set_queue_name(consumer->qname);
             req.set_message_id(msgid);
-            return request(req);
+            req.set_delivery_tag(delivery_tag);
+            return responseCode(response(req));
+        }
+
+        bool queueStats(const std::string &name, QueueStats &stats)
+        {
+            queueStatsRequest req;
+            req.set_rid(UUIDHelper::uuid());
+            req.set_cid(_cid);
+            req.set_queue_name(name);
+            auto reply = response(req);
+            if (!reply || !reply->ok() || !reply->has_stats())
+                return false;
+            stats = reply->stats();
+            return true;
         }
 
         bool basicCancel()
@@ -244,12 +264,27 @@ namespace MQ
             return _consumer;
         }
 
+        static ResultCode responseCode(const basicCommonResponsePtr &reply)
+        {
+            if (!reply)
+                return RESULT_TRANSPORT_ERROR;
+            if (reply->code() != RESULT_UNSPECIFIED)
+                return reply->code();
+            return reply->ok() ? RESULT_OK : RESULT_INVALID;
+        }
+
         template <typename Request>
         bool request(const Request &req)
         {
+            return responseCode(response(req)) == RESULT_OK;
+        }
+
+        template <typename Request>
+        basicCommonResponsePtr response(const Request &req)
+        {
             std::unique_lock<std::mutex> lock(_mutex);
             if (_closed || _conn->getLoop()->isInLoopThread())
-                return false;
+                return {};
             _basic_resp.emplace(req.rid(), nullptr);
             // Muduo 的连接状态只在它自己的 I/O 线程读取。
             _conn->getLoop()->queueInLoop([conn = _conn, codec = _codec, req] {
@@ -261,7 +296,7 @@ namespace MQ
             });
             auto resp = std::move(_basic_resp.at(req.rid()));
             _basic_resp.erase(req.rid());
-            return resp && resp->ok();
+            return resp;
         }
 
     private:

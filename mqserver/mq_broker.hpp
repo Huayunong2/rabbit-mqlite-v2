@@ -6,7 +6,6 @@
 #include <muduo/base/Mutex.h>
 #include <muduo/net/EventLoop.h>
 #include <muduo/net/TcpServer.h>
-#include "../mqcommon/mq_threadpool.hpp"
 #include "../mqcommon/mq_msg.pb.h"
 #include "../mqcommon/mq_proto.pb.h"
 #include "../mqcommon/mq_logger.hpp"
@@ -35,16 +34,15 @@ namespace MQ
          * 
          * 使用多态设计，支持通过配置选择存储后端
          */
-        Server(int port, const std::string &basedir, StorageType storage_type, const std::string &connection_string)
-            : _server(&_baseloop, muduo::net::InetAddress("0.0.0.0", port),
-                      "Server", muduo::net::TcpServer::kReusePort),
-              _dispatcher(std::bind(&Server::onUnknownMessage, this, std::placeholders::_1,
+        Server(int port, const std::string &basedir, StorageType storage_type, const std::string &connection_string,
+               const std::string &address = "127.0.0.1")
+            : _dispatcher(std::bind(&Server::onUnknownMessage, this, std::placeholders::_1,
                                     std::placeholders::_2, std::placeholders::_3)),
               _codec(std::make_shared<ProtobufCodec>(std::bind(&ProtobufDispatcher::onProtobufMessage, &_dispatcher,
                                                                 std::placeholders::_1, std::placeholders::_2, std::placeholders::_3))),
               _consumer_manager(std::make_shared<ConsumerManager>()),
               _connection_manager(std::make_shared<ConnectionManager>()),
-              _threadpool(std::make_shared<threadpool>())
+              _server(&_baseloop, muduo::net::InetAddress(address, port), "Server")
         {
             // 创建虚拟主机（使用多态存储接口）
             // VirtualHost 会内部创建存储后端，所以直接传递类型和连接字符串
@@ -61,17 +59,15 @@ namespace MQ
          * 
          * 为了保持向后兼容性，保留原有接口
          */
-        Server(int port, const std::string &basedir)
-            : _server(&_baseloop, muduo::net::InetAddress("0.0.0.0", port),
-                      "Server", muduo::net::TcpServer::kReusePort),
-              _dispatcher(std::bind(&Server::onUnknownMessage, this, std::placeholders::_1,
+        Server(int port, const std::string &basedir, const std::string &address = "127.0.0.1")
+            : _dispatcher(std::bind(&Server::onUnknownMessage, this, std::placeholders::_1,
                                     std::placeholders::_2, std::placeholders::_3)),
               _codec(std::make_shared<ProtobufCodec>(std::bind(&ProtobufDispatcher::onProtobufMessage, &_dispatcher,
                                                                 std::placeholders::_1, std::placeholders::_2, std::placeholders::_3))),
               _virtual_host(std::make_shared<VirtualHost>(HOSTNAME, basedir, basedir + DBFILE)),
               _consumer_manager(std::make_shared<ConsumerManager>()),
               _connection_manager(std::make_shared<ConnectionManager>()),
-                                                       _threadpool(std::make_shared<threadpool>())
+              _server(&_baseloop, muduo::net::InetAddress(address, port), "Server")
         {
             init();
         }
@@ -338,7 +334,8 @@ namespace MQ
         {
             if (conn->connected())
             {
-                _connection_manager->newConnection(_virtual_host, _consumer_manager, _codec, conn, _threadpool);
+                conn->setTcpNoDelay(true);
+                _connection_manager->newConnection(_virtual_host, _consumer_manager, _codec, conn);
             }
             else
             {
@@ -348,13 +345,12 @@ namespace MQ
 
     private:
         muduo::net::EventLoop _baseloop;
-        muduo::net::TcpServer _server;  // 服务器对象
         ProtobufDispatcher _dispatcher; // 请求分发器对象--要向其中注册请求处理函数
         ProtobufCodecPtr _codec;        // protobuf协议处理器--针对收到的请求数据进行protobuf协议处理
         VirtualHost::ptr _virtual_host;
         ConsumerManager::ptr _consumer_manager;
         ConnectionManager::ptr _connection_manager;
-        threadpool::ptr _threadpool;
+        muduo::net::TcpServer _server;
     };
 }
 #endif

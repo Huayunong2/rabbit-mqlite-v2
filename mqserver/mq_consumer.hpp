@@ -6,6 +6,7 @@
 #include "../mqcommon/mq_msg.pb.h"
 #include <iostream>
 #include <unordered_map>
+#include <unordered_set>
 #include <mutex>
 #include <memory>
 
@@ -17,6 +18,9 @@ namespace MQ
         using ptr = std::shared_ptr<Consumer>;
         std::string tag;           // 消费者标签，用于标识消费者
         std::string qname;         // 订阅的队列名称
+        std::string owner = UUIDHelper::uuid();
+        static constexpr unsigned kPrefetch = 64;
+        unsigned pending = 0;
         bool auto_ack;             // 自动确认标识
         ConsumerCallback callback; // 消费回调函数
 
@@ -65,13 +69,13 @@ namespace MQ
             return consumer;
         }
 
-        void remove(const std::string &ctag)
+        void remove(const Consumer::ptr &target)
         {
             std::unique_lock<std::mutex> lock(_mutex);
             // 查找并移除指定标签的消费者
             for (auto it = _consumers.begin(); it != _consumers.end(); ++it)
             {
-                if ((*it)->tag == ctag)
+                if (*it == target)
                 {
                     _consumers.erase(it);
                     return; // 找到并移除后退出
@@ -88,10 +92,13 @@ namespace MQ
             {
                 return Consumer::ptr(); // 如果没有消费者，返回空指针
             }
-            int idx = _rr_seq % _consumers.size();
-            _rr_seq++;
-            // 返回当前轮询的消费者
-            return _consumers[idx];
+            for (size_t i = 0; i < _consumers.size(); ++i)
+            {
+                auto consumer = _consumers[_rr_seq++ % _consumers.size()];
+                if (consumer->auto_ack || consumer->pending < Consumer::kPrefetch)
+                    return consumer;
+            }
+            return {};
         }
 
         bool empty()
@@ -169,8 +176,9 @@ namespace MQ
             return qcp->create(ctag, queue_name, ack, cb);
         }
 
-        void remove(const std::string &ctag, const std::string &queue_name)
+        void remove(const Consumer::ptr &target)
         {
+            const auto &queue_name = target->qname;
 
             QueueConsumer::ptr qcp;
             {
@@ -183,7 +191,7 @@ namespace MQ
                 }
                 qcp = it->second;
             }
-            return qcp->remove(ctag);
+            return qcp->remove(target);
         }
 
         Consumer::ptr choose(const std::string &queue_name)
@@ -240,7 +248,12 @@ namespace MQ
             _qconsumers.clear();
         }
 
+        // 只在服务端 EventLoop 调用，同一队列最多挂一个投递任务。
+        bool markScheduled(const std::string &qname) { return _scheduled.insert(qname).second; }
+        void clearScheduled(const std::string &qname) { _scheduled.erase(qname); }
+
     private:
+        std::unordered_set<std::string> _scheduled;
         std::unordered_map<std::string, QueueConsumer::ptr> _qconsumers;
         std::mutex _mutex;
     };

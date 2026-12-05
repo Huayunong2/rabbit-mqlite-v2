@@ -2,43 +2,31 @@
 
 int main()
 {
-    // 1. 实例化异步工作线程对象
-    MQ::AsyncWorker::ptr awp = std::make_shared<MQ::AsyncWorker>();
-    // 2. 实例化连接对象
-    MQ::Connection::ptr conn = std::make_shared<MQ::Connection>("127.0.0.1", 8889, awp);
-    // 3. 通过连接创建信道
-    MQ::Channel::ptr channel = conn->openChannel();
-    // 4. 通过信道提供的服务完成所需
-    //   1. 声明一个交换机exchange1, 交换机类型为广播模式
-    google::protobuf::Map<std::string, std::string> tmp_map;
-    channel->declareExchange("exchange1", MQ::ExchangeType::TOPIC, true, false, tmp_map);
-    //  2. 声明一个队列queue1
-    channel->declareQueue("queue1", true, false, false, tmp_map);
-    //  3. 声明一个队列queue2
-    channel->declareQueue("queue2", true, false, false, tmp_map);
-    //  4. 绑定queue1-exchange1，且binding_key设置为queue1
-    channel->queueBind("exchange1", "queue1", "queue1");
-    //  5. 绑定queue2-exchange1，且binding_key设置为news.music.#
-    channel->queueBind("exchange1", "queue2", "news.music.#");
-    // 5. 循环向交换机发布消息
-    // 不能循环
-    for (int i = 0; i < 10; i++)
+    try
     {
-        MQ::BasicProperties bp;
-        bp.set_id(MQ::UUIDHelper::uuid());
-        bp.set_delivery_mode(MQ::DeliveryMode::DURABLE);
-        bp.set_routing_key("news.music.pop");
-        channel->basicPublish("exchange1", &bp, "Hello World-" + std::to_string(i));
+        auto worker = std::make_shared<MQ::AsyncWorker>();
+        MQ::Connection conn("127.0.0.1", 8889, worker);
+        auto channel = conn.openChannel();
+        google::protobuf::Map<std::string, std::string> args;
+        if (!channel ||
+            !channel->declareExchange("example", MQ::TOPIC, true, false, args) ||
+            !channel->declareQueue("example_queue", true, false, false, args) ||
+            !channel->queueBind("example", "example_queue", "news.music.#"))
+            throw std::runtime_error("声明交换机、队列或绑定失败");
+        for (int i = 0; i < 10; ++i)
+        {
+            MQ::BasicProperties properties;
+            properties.set_id(MQ::UUIDHelper::uuid());
+            properties.set_delivery_mode(MQ::DURABLE);
+            properties.set_routing_key("news.music.pop");
+            if (!channel->basicPublish("example", &properties, "消息 " + std::to_string(i + 1)))
+                throw std::runtime_error("发布失败");
+        }
+        std::cout << "已发布 10 条消息\n";
     }
-    MQ::BasicProperties bp;
-    bp.set_id(MQ::UUIDHelper::uuid());
-    bp.set_delivery_mode(MQ::DeliveryMode::DURABLE);
-    bp.set_routing_key("news.music.sport");
-    channel->basicPublish("exchange1", &bp, "Hello news.music.sport");
-
-    bp.set_routing_key("news.sport");
-    channel->basicPublish("exchange1", &bp, "Hello news.sport");
-    // 6. 关闭信道
-    conn->closeChannel(channel);
-    return 0;
+    catch (const std::exception &e)
+    {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
 }

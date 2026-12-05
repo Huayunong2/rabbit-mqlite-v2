@@ -3,6 +3,12 @@
 #include "../mqcommon/mq_logger.hpp"
 #include "../mqcommon/mq_helper.hpp"
 #include "../mqcommon/mq_msg.pb.h"
+#include <algorithm>
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <unordered_set>
 #include <iostream>
 #include <unordered_map>
 #include <mutex>
@@ -16,179 +22,173 @@ namespace MQ
     using MessagePtr = std::shared_ptr<MQ::Message>;
     class MessageMapper
     {
-    public:
-        MessageMapper(std::string &basedir, const std::string &qname)
-            : _qname(qname)
+        struct File
         {
-            if (basedir.back() != '/')
-                basedir.push_back('/');
-            _datafile = basedir + qname + DATAFILE_SUBFIX;
-            _tmpfile = basedir + qname + TMPFILE_SUBFIX;
-            if (FileHelper::createDirectory(basedir) == false)
-            {
-                assert(FileHelper::createDirectory(basedir));
-            }
-            createMsgFile();
-        }
+            explicit File(int value) : fd(value) {}
+            ~File() { if (fd >= 0) ::close(fd); }
+            File(const File &) = delete;
+            File &operator=(const File &) = delete;
+            int fd;
+        };
 
-        bool createMsgFile()
+    public:
+        MessageMapper(const std::string &basedir, const std::string &qname)
         {
-            if (FileHelper(_datafile).exists())
-            {
-                DLOG("队列数据文件 %s 已经存在!", _datafile.c_str());
-                return true; // 文件已经存在
-            }
-            bool ret = FileHelper::createFile(_datafile);
-            if (ret == false)
-            {
-                DLOG("创建队列数据文件 %s 失败!", _datafile.c_str());
-                return false;
-            }
-            return true;
+            const auto dir = basedir.empty() || basedir.back() != '/' ? basedir + "/" : basedir;
+            _datafile = dir + qname + DATAFILE_SUBFIX;
+            _tmpfile = dir + qname + TMPFILE_SUBFIX;
+            FileHelper::createDirectory(dir);
+            File file(::open(_datafile.c_str(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0640));
+            if (file.fd < 0)
+                ELOG("无法打开队列文件 %s", _datafile.c_str());
         }
 
         void removeMsgFile()
         {
-            FileHelper::removeFile(_datafile);
-            FileHelper::removeFile(_tmpfile);
+            ::unlink(_datafile.c_str());
+            ::unlink(_tmpfile.c_str());
         }
 
-        bool insert(MessagePtr &msg)
+        bool insert(const MessagePtr &msg)
         {
-            return insert(_datafile, msg);
+            File file(::open(_datafile.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW));
+            if (file.fd < 0)
+                return false;
+            const auto end = ::lseek(file.fd, 0, SEEK_END);
+            if (end < 0)
+                return false;
+            auto offset = static_cast<std::uint64_t>(end);
+            if (!append(file.fd, offset, msg) || !sync(file.fd))
+            {
+                // 保留之前已成功写入的记录，不让半条记录挡住后续恢复。
+                if (::ftruncate(file.fd, end) != 0 || !sync(file.fd))
+                    ELOG("回滚队列文件失败: %s", _datafile.c_str());
+                return false;
+            }
+            return true;
         }
 
-        bool remove(MessagePtr &msg)
+        bool remove(const MessagePtr &msg)
         {
-            // 1.将msg中的有效标志位修改为"0"
-            msg->mutable_payload()->set_valid("0");
-            // 2.对msg进行序列化
-            std::string body = msg->payload().SerializeAsString();
+            auto payload = msg->payload();
+            payload.set_valid("0");
+            const auto body = payload.SerializeAsString();
             if (body.size() != msg->length())
-            {
-                ELOG("消息序列化后长度不一致, 所以无法修改!");
                 return false;
-            }
-            // 3.将序列化后的消息，写入到数据在文件中的指定位置(覆盖原有数据)
-            FileHelper helper(_datafile);
-            bool ret = helper.write(body.c_str(), msg->offset(), body.size());
-            if (ret == false)
-            {
-                DLOG("写入消息到队列 %s 失败!", _datafile.c_str());
+            File file(::open(_datafile.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW));
+            return file.fd >= 0 && write(file.fd, body.data(), body.size(), msg->offset()) && sync(file.fd);
+        }
+
+        bool load(std::list<MessagePtr> &result, size_t &total) const
+        {
+            File file(::open(_datafile.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+            struct stat info {};
+            if (file.fd < 0 || ::fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode))
                 return false;
+            const auto size = static_cast<std::uint64_t>(info.st_size);
+            std::uint64_t offset = 0;
+            // 保留原有格式：本机 size_t 长度 + Protobuf 消息体。
+            while (offset < size)
+            {
+                size_t length = 0;
+                if (size - offset < sizeof(length) ||
+                    !read(file.fd, reinterpret_cast<char *>(&length), sizeof(length), offset))
+                    return false;
+                offset += sizeof(length);
+                if (length == 0 || length > kMaxRecord || length > size - offset ||
+                    offset + length > UINT32_MAX)
+                    return false;
+                std::string body(length, '\0');
+                if (!read(file.fd, &body[0], length, offset))
+                    return false;
+                auto msg = std::make_shared<Message>();
+                if (!msg->mutable_payload()->ParseFromString(body) ||
+                    (msg->payload().valid() != "0" && msg->payload().valid() != "1"))
+                    return false;
+                msg->set_offset(offset);
+                msg->set_length(length);
+                offset += length;
+                ++total;
+                if (msg->payload().valid() == "1")
+                    result.push_back(std::move(msg));
             }
             return true;
         }
 
-        std::list<MessagePtr> gc()
+        bool compact(std::list<MessagePtr> &result)
         {
-            bool ret;
-            std::list<MessagePtr> result;
-            ret = load(result);
-            if (ret == false)
+            size_t total = 0;
+            if (!load(result, total))
+                return false;
+            File file(::open(_tmpfile.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0640));
+            if (file.fd < 0)
+                return false;
+            std::uint64_t offset = 0;
+            for (const auto &msg : result)
             {
-                ELOG("加载消息文件 %s 失败!", _datafile.c_str());
-                return result;
+                if (!append(file.fd, offset, msg))
+                    return false;
             }
-            // 2.将有效数据进行序列化存储到临时文件中
-            FileHelper::createFile(_tmpfile);
-            for (auto &msg : result)
-            {
-                DLOG("将消息 %s 写入临时文件", msg->payload().body().c_str());
-                ret = insert(_tmpfile, msg);
-                if (ret == false)
-                {
-                    ELOG("将消息 %s 写入临时文件 %s 失败!", msg->payload().valid().c_str(), _tmpfile.c_str());
-                    return result; // 失败就返回空
-                }
-            }
-            // 3.删除源文件
-            ret = FileHelper::removeFile(_datafile);
-            if (ret == false)
-            {
-                ELOG("删除源文件 %s 失败!", _datafile.c_str());
-                return result;
-            }
-            // 4.将临时文件重命名为源文件
-            ret = FileHelper(_tmpfile).rename(_datafile);
-            if (ret == false)
-            {
-                ELOG("重命名临时文件为源文件失败!");
-                return result;
-            }
-            // 5.返回新的有效数据
-            return result;
+            // 直接替换，不先删除原文件；整理失败时沿用原偏移。
+            return sync(file.fd) && ::rename(_tmpfile.c_str(), _datafile.c_str()) == 0;
         }
 
     private:
-        bool load(std::list<MessagePtr> &result)
+        static constexpr size_t kMaxRecord = 64 * 1024 * 1024;
+
+        static bool sync(int fd)
         {
-            // 1.加载出文件中所有的有效数据; 存储格式 4字节长度|数据
-            FileHelper data_file_helper(_datafile);
-            size_t offset = 0, msg_size;
-            size_t fsize = data_file_helper.size();
-            // DLOG("加载消息文件 %s, 文件大小: %zu 字节", _datafile.c_str(), fsize);
-            bool ret;
-            while (offset < fsize)
+            int ret;
+            do { ret = ::fdatasync(fd); } while (ret < 0 && errno == EINTR);
+            return ret == 0;
+        }
+
+        static bool read(int fd, char *data, size_t length, std::uint64_t offset)
+        {
+            while (length > 0)
             {
-                ret = data_file_helper.read((char *)&msg_size, offset, sizeof(size_t));
-                if (ret == false)
-                {
-                    ELOG("读取消息长度失败!");
-                    return false;
-                }
-                offset += sizeof(size_t);
-                std::string msg_body(msg_size, '\0');
-                ret = data_file_helper.read(&msg_body[0], offset, msg_size);
-                if (ret == false)
-                {
-                    ELOG("读取消息内容失败!");
-                    return false;
-                }
-                offset += msg_size;
-                MessagePtr msgp = std::make_shared<Message>();
-                msgp->mutable_payload()->ParseFromString(msg_body);
-                // 如果是无效消息，就处理下一个，否则保存起来
-                if (msgp->payload().valid() == "0")
-                {
-                    DLOG("消息 %s 无效，跳过!", msgp->payload().body().c_str());
+                auto n = ::pread(fd, data, length, offset);
+                if (n < 0 && errno == EINTR)
                     continue;
-                }
-                result.push_back(msgp);
+                if (n <= 0)
+                    return false;
+                data += n;
+                offset += n;
+                length -= n;
             }
             return true;
         }
 
-        bool insert(const std::string &filename, MessagePtr &msg)
+        static bool write(int fd, const char *data, size_t length, std::uint64_t offset)
         {
-            // 添加在文件末尾
-            // 1.进行消息序列化，获取到格式化后的消息
-            std::string body = msg->payload().SerializeAsString();
-            // 2.获取文件长度
-            FileHelper helper(filename);
-            size_t fsize = helper.size();
-            size_t msg_size = body.size();
-            // 3.将数据写入文件的指定位置(先写4字节，再写指定长度)
-            bool ret = helper.write((char *)&msg_size, fsize, sizeof(size_t));
-            if (ret == false)
+            while (length > 0)
             {
-                DLOG("写入消息到队列 %s 失败!", _datafile.c_str());
-                return false;
+                auto n = ::pwrite(fd, data, length, offset);
+                if (n < 0 && errno == EINTR)
+                    continue;
+                if (n <= 0)
+                    return false;
+                data += n;
+                offset += n;
+                length -= n;
             }
-            ret = helper.write(body.c_str(), fsize + sizeof(size_t), body.size());
-            if (ret == false)
-            {
-                DLOG("写入消息到队列 %s 失败!", _datafile.c_str());
-                return false;
-            }
-            // 4.更新msg中的实际存储信息
-            msg->set_offset(fsize + sizeof(size_t)); // 设置消息在文件中的偏移量
-            msg->set_length(body.size());
             return true;
         }
 
-    private:
-        std::string _qname;
+        static bool append(int fd, std::uint64_t &offset, const MessagePtr &msg)
+        {
+            const auto body = msg->payload().SerializeAsString();
+            const auto length = body.size();
+            if (length > kMaxRecord || offset + sizeof(length) + length > UINT32_MAX ||
+                !write(fd, reinterpret_cast<const char *>(&length), sizeof(length), offset) ||
+                !write(fd, body.data(), length, offset + sizeof(length)))
+                return false;
+            msg->set_offset(offset + sizeof(length));
+            msg->set_length(length);
+            offset += sizeof(length) + length;
+            return true;
+        }
+
         std::string _datafile;
         std::string _tmpfile;
     };
@@ -210,12 +210,23 @@ namespace MQ
         {
             // 恢复历史消息
             std::unique_lock<std::mutex> lock(_mutex);
-            _msgs = _mapper.gc();
-            for (auto &msg : _msgs)
+            std::list<MessagePtr> messages;
+            _storage_ok = _mapper.load(messages, _total_count);
+            if (!_storage_ok)
             {
-                _durable_msgs.insert(std::make_pair(msg->payload().properties().id(), msg));
+                ELOG("队列 %s 的消息文件读取失败，停止写入该文件", _qname.c_str());
+                return false;
             }
-            _valid_count = _total_count = _msgs.size();
+            for (auto &msg : messages)
+            {
+                const auto &id = msg->payload().properties().id();
+                if (_active_ids.insert(id).second)
+                {
+                    _msgs.push_back(msg);
+                    _durable_msgs.emplace(id, msg);
+                }
+            }
+            _valid_count = _msgs.size();
             return true;
         }
 
@@ -227,7 +238,7 @@ namespace MQ
             if (bp != nullptr)
             {
                 DeliveryMode mode = queue_is_durable ? bp->delivery_mode() : DeliveryMode::UNDURABLE;
-                msg->mutable_payload()->mutable_properties()->set_id(bp->id());
+                msg->mutable_payload()->mutable_properties()->set_id(bp->id().empty() ? UUIDHelper::uuid() : bp->id());
                 msg->mutable_payload()->mutable_properties()->set_delivery_mode(mode);
                 msg->mutable_payload()->mutable_properties()->set_routing_key(bp->routing_key());
             }
@@ -240,9 +251,14 @@ namespace MQ
             }
 
             std::unique_lock<std::mutex> lock(_mutex);
+            const auto &id = msg->payload().properties().id();
+            if (_active_ids.count(id))
+                return false;
             // 2.判断是否需要持久化
             if (msg->payload().properties().delivery_mode() == DeliveryMode::DURABLE)
             {
+                if (!_storage_ok)
+                    return false;
                 msg->mutable_payload()->set_valid("1");
                 // 3.进行持久化存储
                 bool ret = _mapper.insert(msg);
@@ -257,49 +273,62 @@ namespace MQ
             }
             // 4.内存管理
             _msgs.push_back(msg);
+            _active_ids.insert(id);
             return true;
         }
 
-        MessagePtr front()
+        MessagePtr front(const std::string &owner)
         {
-            std::unique_lock<std::mutex> lock(_mutex);
+            std::lock_guard<std::mutex> lock(_mutex);
             if (_msgs.empty())
-            {
-                DLOG("队列 %s 中没有消息!", _qname.c_str());
-                return MessagePtr(); // 队列中没有消息
-            }
-            // 获取队列头部的消息，从_msgs中获取
-            MessagePtr msg = _msgs.front();
-            _msgs.pop_front(); // 弹出头部消息
-            // 将该消息对象，向待确认的hash表中添加一份，等到收到消息确认后删除
-            _waitack_msgs.insert(std::make_pair(msg->payload().properties().id(), msg));
+                return {};
+            auto msg = _msgs.front();
+            _waitack_msgs.emplace(msg->payload().properties().id(),
+                                  Pending{msg, owner, _delivery_seq++});
+            _msgs.pop_front();
             return msg;
         }
 
-        // 每次删除消息后，判断是否需要垃圾回收
-        bool remove(const std::string &msg_id)
+        bool remove(const std::string &msg_id, const std::string &owner)
         {
-            std::unique_lock<std::mutex> lock(_mutex);
-            // 1.从待确认消息中查找消息
-            auto it = _waitack_msgs.find(msg_id);
-            if (it == _waitack_msgs.end())
+            std::lock_guard<std::mutex> lock(_mutex);
+            const auto it = _waitack_msgs.find(msg_id);
+            if (it == _waitack_msgs.end() || it->second.owner != owner)
+                return false;
+            auto &msg = it->second.message;
+            if (msg->payload().properties().delivery_mode() == DeliveryMode::DURABLE)
             {
-                DLOG("待确认消息中没有找到消息 %s!", msg_id.c_str());
-                return true;
-            }
-            // 2.如果找到，决定是否删除该消息
-            if (it->second->payload().properties().delivery_mode() == DeliveryMode::DURABLE)
-            {
-                // 3.删除持久化信息
-                _mapper.remove(it->second);
+                // 文件没有确认删除前，不能抹掉内存中的待确认状态。
+                if (!_storage_ok || !_mapper.remove(msg))
+                    return false;
                 _durable_msgs.erase(msg_id);
-                _valid_count--; // 有效消息数量-1
-                gc();           // 判断是否需要进行垃圾回收
+                --_valid_count;
             }
-            // 4.删除待确认消息
-            _waitack_msgs.erase(msg_id);
-            DLOG("删除消息 %s 成功!", msg_id.c_str());
+            _waitack_msgs.erase(it);
+            _active_ids.erase(msg_id);
+            gc();
             return true;
+        }
+
+        void requeue(const std::string &owner)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            std::vector<Pending> messages;
+            for (auto it = _waitack_msgs.begin(); it != _waitack_msgs.end();)
+            {
+                if (it->second.owner != owner)
+                {
+                    ++it;
+                    continue;
+                }
+                messages.push_back(std::move(it->second));
+                it = _waitack_msgs.erase(it);
+            }
+            // 同一消费者的未确认消息按原投递顺序放回队首。
+            std::sort(messages.begin(), messages.end(),
+                      [](const Pending &a, const Pending &b) { return a.seq > b.seq; });
+            for (auto &item : messages)
+                _msgs.push_front(std::move(item.message));
         }
 
         size_t getable_count()
@@ -336,6 +365,7 @@ namespace MQ
             _mapper.removeMsgFile();         // 删除消息文件
             _msgs.clear();                   // 清空待推送消息链表
             _durable_msgs.clear();           // 清空持久化消息链表
+            _active_ids.clear();
             _waitack_msgs.clear();           // 清空待确认消息链表
             _valid_count = _total_count = 0; // 重置消息数量
         }
@@ -356,15 +386,21 @@ namespace MQ
             // 1.获取垃圾回收后，有效的消息信息链表
             if (GCCheck() == false)
                 return;
-            std::list<MessagePtr> msgs = _mapper.gc();
+            std::list<MessagePtr> msgs;
+            if (!_storage_ok || !_mapper.compact(msgs))
+                return;
             for (auto &msg : msgs)
             {
                 auto it = _durable_msgs.find(msg->payload().properties().id());
                 if (it == _durable_msgs.end())
                 {
                     DLOG("垃圾回收后，有一条持久化消息，在内存中没有进行管理!");
-                    _msgs.push_back(msg); // 重新添加到推送链表的末尾
-                    _durable_msgs.insert(std::make_pair(msg->payload().properties().id(), msg));
+                    const auto &id = msg->payload().properties().id();
+                    if (_active_ids.insert(id).second)
+                    {
+                        _msgs.push_back(msg);
+                        _durable_msgs.emplace(id, msg);
+                    }
                     continue;
                 }
                 // 2.更新每一条消息的实际存储位置
@@ -381,9 +417,18 @@ namespace MQ
         size_t _valid_count;
         size_t _total_count;
         MessageMapper _mapper;
+        bool _storage_ok = true;
         std::list<MessagePtr> _msgs;                               // 待推送消息
         std::unordered_map<std::string, MessagePtr> _durable_msgs; // 持久化消息
-        std::unordered_map<std::string, MessagePtr> _waitack_msgs; // 待确认消息
+        struct Pending
+        {
+            MessagePtr message;
+            std::string owner; // 本次订阅的内部标识，不使用客户端提供的标签。
+            uint64_t seq;
+        };
+        uint64_t _delivery_seq = 0;
+        std::unordered_map<std::string, Pending> _waitack_msgs;
+        std::unordered_set<std::string> _active_ids;
     };
 
     class MessageManager
@@ -453,37 +498,23 @@ namespace MQ
             return qmp->insert(bp, body, queue_is_durable);
         }
 
-        MessagePtr front(const std::string &qname)
+        MessagePtr front(const std::string &qname, const std::string &owner)
         {
-            QueueMessage::ptr qmp;
-            {
-                std::unique_lock<std::mutex> lock(_mutex);
-                auto it = _queue_msgs.find(qname);
-                if (it == _queue_msgs.end())
-                {
-                    DLOG("队列 %s 不存在，获取队首消息失败!", qname.c_str());
-                    return MessagePtr(); // 返回空指针
-                }
-                qmp = it->second;
-            }
-            return qmp->front();
+            auto queue = findQueue(qname);
+            return queue ? queue->front(owner) : MessagePtr{};
         }
 
-        void ack(const std::string &qname, const std::string &msg_id)
+        bool ack(const std::string &qname, const std::string &msg_id, const std::string &owner)
         {
-            QueueMessage::ptr qmp;
-            {
-                std::unique_lock<std::mutex> lock(_mutex);
-                auto it = _queue_msgs.find(qname);
-                if (it == _queue_msgs.end())
-                {
-                    DLOG("确认队列%s消息%s失败，没有找到队列!", qname.c_str(), msg_id.c_str());
-                    return;
-                }
-                qmp = it->second;
-            }
-            qmp->remove(msg_id);
-            return;
+            auto queue = findQueue(qname);
+            return queue && queue->remove(msg_id, owner);
+        }
+
+        void requeue(const std::string &qname, const std::string &owner)
+        {
+            auto queue = findQueue(qname);
+            if (queue)
+                queue->requeue(owner);
         }
 
         size_t getable_count(const std::string &qname)
@@ -551,6 +582,14 @@ namespace MQ
         }
 
     private:
+        QueueMessage::ptr findQueue(const std::string &qname)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            auto it = _queue_msgs.find(qname);
+            return it == _queue_msgs.end() ? nullptr : it->second;
+        }
+
+
         std::mutex _mutex;
         std::string _basedir;                                           // 基础目录
         std::unordered_map<std::string, QueueMessage::ptr> _queue_msgs; // 队列名称->队列对象

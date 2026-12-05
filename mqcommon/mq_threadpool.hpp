@@ -3,6 +3,7 @@
 
 #include <iostream>
 #include <thread>
+#include <stdexcept>
 #include <future>
 #include <memory>
 #include <functional>
@@ -29,9 +30,12 @@ public:
     }
     void stop()
     {
-        if (_stop == true)
-            return;
-        _stop = true;
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            if (_stop)
+                return;
+            _stop = true;
+        }
         _cv.notify_all();
         for (auto &thread : _threads)
         {
@@ -54,6 +58,8 @@ public:
         {
             std::unique_lock<std::mutex> lock(_mutex);
             // 3.将构造出来的匿名函数对象，抛入到任务池中
+            if (_stop)
+                throw std::logic_error("线程池已停止");
             _taskpool.push_back([task]()
                                 { (*task)(); });
             _cv.notify_one();
@@ -65,7 +71,7 @@ private:
     // 入口函数——不断从任务池中取出任务进行执行
     void entry()
     {
-        while (!_stop)
+        for (;;)
         {
             // 临时任务池，优化频繁加锁取任务的消耗
             std::vector<Functor> tmp_taskpool;
@@ -76,6 +82,8 @@ private:
                 _cv.wait(lock, [this]()
                          { return _stop || !_taskpool.empty(); });
                 // 取出任务，进行执行
+                if (_stop && _taskpool.empty())
+                    return;
                 tmp_taskpool.swap(_taskpool); // 避免锁冲突，一次性交换完
             }
             // 局部变量不涉及线程安全

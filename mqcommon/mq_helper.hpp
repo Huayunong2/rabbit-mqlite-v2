@@ -105,27 +105,21 @@ namespace MQ
     public:
         static std::string uuid()
         {
-            std::random_device rd;
-            std::mt19937_64 gernator(rd());
-            std::uniform_int_distribution<int> distribution(0, 255);
-            std::stringstream ss;
-            for (int i = 0; i < 8; i++)
-            {
-                ss << std::setw(2) << std::setfill('0') << std::hex << distribution(gernator);
-                if (i == 3 || i == 5 || i == 7)
-                {
-                    ss << "-";
-                }
-            }
-            static std::atomic<size_t> seq(1);
-            size_t num = seq.fetch_add(1);
-            for (int i = 7; i >= 0; i--)
-            {
-                ss << std::setw(2) << std::setfill('0') << std::hex << ((num >> i * 8) & 0xff);
-                if (i == 6)
-                    ss << "-";
-            }
-            return ss.str();
+            // 每个进程只生成一次随机前缀；请求热路径只递增序号。
+            static const uint64_t prefix = [] {
+                std::random_device source;
+                return (static_cast<uint64_t>(source()) << 32) | source();
+            }();
+            static std::atomic<uint64_t> sequence{1};
+            const uint64_t serial = sequence.fetch_add(1, std::memory_order_relaxed);
+            char id[37];
+            std::snprintf(id, sizeof(id), "%08x-%04x-%04x-%04x-%012llx",
+                          static_cast<unsigned>(prefix >> 32),
+                          static_cast<unsigned>((prefix >> 16) & 0xffff),
+                          static_cast<unsigned>(prefix & 0xffff),
+                          static_cast<unsigned>(serial >> 48),
+                          static_cast<unsigned long long>(serial & 0xffffffffffffULL));
+            return id;
         }
     };
 
@@ -244,31 +238,22 @@ namespace MQ
 
         static bool createDirectory(const std::string &path)
         {
-            // /aaa/bbb/ccc多级路径创建中，我们需要从第一个父级目录开始创建
-            size_t pos, idx = 0;
-            while (idx < path.size())
+            if (path.empty())
+                return false;
+            for (size_t end = 1; end <= path.size(); ++end)
             {
-                pos = path.find("/", idx);
-                if (pos == std::string::npos)
-                {
-                    return (mkdir(path.c_str(), 0775) == 0);
-                }
-                std::string subpath = path.substr(0, pos);
-                int ret = mkdir(subpath.c_str(), 0775);
-                if (ret != 0 && errno != EEXIST)
-                {
-                    ELOG("创建目录 %s 失败: %s", subpath.c_str(), strerror(errno));
-                    return false;
-                }
-                idx = pos + 1;
+                if (end < path.size() && path[end] != '/')
+                    continue;
+                const auto dir = path.substr(0, end);
+                if (::mkdir(dir.c_str(), 0775) == 0)
+                    continue;
+                struct stat info {};
+                if (errno == EEXIST && ::stat(dir.c_str(), &info) == 0 && S_ISDIR(info.st_mode))
+                    continue;
+                ELOG("创建目录 %s 失败: %s", dir.c_str(), std::strerror(errno));
+                return false;
             }
             return true;
-        }
-
-        static bool removeDirectory(const std::string &path)
-        {
-            std::string cmd = "rm -rf " + path;
-            return (system(cmd.c_str()) != -1);
         }
 
         // 获取父级目录

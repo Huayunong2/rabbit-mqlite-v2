@@ -1,14 +1,7 @@
 #ifndef __M_CONNECTION_H__
 #define __M_CONNECTION_H__
-#include "../mqthird/muduo/protoc/codec.h"
-#include "../mqthird/muduo/protoc/dispatcher.h"
-#include "muduo/base/Logging.h"
-#include "muduo/base/Mutex.h"
-#include "muduo/net/EventLoop.h"
-#include "muduo/net/TcpClient.h"
-#include "muduo/net/EventLoopThread.h"
-#include "muduo/base/CountDownLatch.h"
-#include <atomic>
+#include <muduo/net/TcpClient.h>
+#include <stdexcept>
 
 #include "mq_channel.hpp"
 #include "mq_worker.hpp"
@@ -17,156 +10,158 @@ namespace MQ
 {
     class Connection
     {
+        struct State
+        {
+            std::mutex mutex;
+            std::condition_variable changed;
+            bool closed = false;
+            muduo::net::TcpConnectionPtr conn;
+            ChannelManager channels;
+            ProtobufDispatcher dispatcher{[](const muduo::net::TcpConnectionPtr &c,
+                                              const std::shared_ptr<google::protobuf::Message> &,
+                                              muduo::Timestamp) { c->shutdown(); }};
+            ProtobufCodecPtr codec;
+
+            void close()
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                closed = true;
+                conn.reset();
+                channels.transportClosed();
+                changed.notify_all();
+            }
+        };
+
     public:
         using ptr = std::shared_ptr<Connection>;
-        Connection(const std::string &sip, int sport, const AsyncWorker::ptr &worker)
-            : _latch(1), _client(worker->loopthread.startLoop(), muduo::net::InetAddress(sip, sport), "Client"),
-              _dispatcher(std::bind(&Connection::onUnknownMessage, this, std::placeholders::_1,
-                                    std::placeholders::_2, std::placeholders::_3)),
-              _codec(std::make_shared<ProtobufCodec>(std::bind(&ProtobufDispatcher::onProtobufMessage, &_dispatcher,
-                                                               std::placeholders::_1, std::placeholders::_2, std::placeholders::_3))),
-              _worker(worker),
-              _channel_manager(std::make_shared<ChannelManager>())
+
+        Connection(const std::string &ip, int port, const AsyncWorker::ptr &worker)
+            : _worker(worker), _state(std::make_shared<State>()),
+              _client(std::make_shared<muduo::net::TcpClient>(
+                  worker->loop(), muduo::net::InetAddress(ip, port), "MQClient"))
         {
+            const std::weak_ptr<State> weak = _state;
+            _state->codec = std::make_shared<ProtobufCodec>(
+                [weak](const muduo::net::TcpConnectionPtr &conn,
+                       const std::shared_ptr<google::protobuf::Message> &msg, muduo::Timestamp ts) {
+                    if (auto state = weak.lock())
+                        state->dispatcher.onProtobufMessage(conn, msg, ts);
+                });
+            _state->dispatcher.registerMessageCallback<basicCommonResponse>(
+                [weak](const muduo::net::TcpConnectionPtr &, const basicCommonResponsePtr &res, muduo::Timestamp) {
+                    if (auto state = weak.lock())
+                        if (auto channel = state->channels.get(res->cid()))
+                            channel->putBasicResponse(res);
+                });
+            _state->dispatcher.registerMessageCallback<basicConsumeResponse>(
+                [weak, pool = &_worker->pool](const muduo::net::TcpConnectionPtr &,
+                                              const basicConsumeResponsePtr &res, muduo::Timestamp) {
+                    if (auto state = weak.lock())
+                        if (auto channel = state->channels.get(res->cid()))
+                            pool->push([channel, res] { channel->consume(res); });
+                });
+            _client->setMessageCallback([codec = _state->codec](const muduo::net::TcpConnectionPtr &conn,
+                                                                muduo::net::Buffer *buf, muduo::Timestamp ts) {
+                codec->onMessage(conn, buf, ts);
+            });
+            _client->setConnectionCallback([weak](const muduo::net::TcpConnectionPtr &conn) {
+                if (auto state = weak.lock())
+                {
+                    if (!conn->connected())
+                    {
+                        state->close();
+                        return;
+                    }
+                    conn->setTcpNoDelay(true);
+                    std::lock_guard<std::mutex> lock(state->mutex);
+                    if (state->closed)
+                        conn->forceClose();
+                    else
+                        state->conn = conn;
+                    state->changed.notify_all();
+                }
+            });
+            _client->connect();
 
-            _dispatcher.registerMessageCallback<basicCommonResponse>(std::bind(&Connection::basicResponse, this,
-                                                                               std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
-
-            _dispatcher.registerMessageCallback<basicConsumeResponse>(std::bind(&Connection::consumeResponse, this,
-                                                                                std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
-
-            _client.setMessageCallback(std::bind(&ProtobufCodec::onMessage, _codec.get(),
-                                                 std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
-            _client.setConnectionCallback(std::bind(&Connection::onConnection, this, std::placeholders::_1));
-
-            _client.connect();
-            _latch.wait(); // 阻塞等待，直到连接建立成功
+            std::unique_lock<std::mutex> lock(_state->mutex);
+            _state->changed.wait_for(lock, std::chrono::seconds(3), [this] {
+                return _state->conn || _state->closed;
+            });
+            if (!_state->conn)
+            {
+                lock.unlock();
+                stopClient();
+                throw std::runtime_error("连接消息队列超时或已断开");
+            }
         }
+
+        Connection(const Connection &) = delete;
+        Connection &operator=(const Connection &) = delete;
+
+        ~Connection() { stopClient(); }
+
         Channel::ptr openChannel()
         {
-            Channel::ptr channel = _channel_manager->create(_conn, _codec);
-            bool ret = channel->openChannel();
-            if (ret == false)
+            Channel::ptr channel;
             {
-                DLOG("打开信道失败！");
-                return Channel::ptr();
+                std::lock_guard<std::mutex> lock(_state->mutex);
+                if (!_state->conn)
+                    return {};
+                channel = _state->channels.create(_state->conn, _state->codec);
             }
-            return channel;
+            if (channel->openChannel())
+                return channel;
+            _state->channels.remove(channel->cid());
+            return {};
         }
+
         void closeChannel(const Channel::ptr &channel)
         {
-            channel->closeChannel();
-            _channel_manager->remove(channel->cid());
+            if (channel)
+            {
+                channel->closeChannel();
+                channel->transportClosed();
+                _state->channels.remove(channel->cid());
+            }
         }
-        
-        // 关闭连接（在析构前调用，确保TcpClient正确关闭）
-        // 注意：必须在EventLoop线程还在运行时调用
+
         void disconnect()
         {
-            // 防止重复调用
-            bool expected = false;
-            if (!_disconnected.compare_exchange_strong(expected, true))
-            {
-                return;  // 已经断开过了
-            }
-            
-            // 简化断开逻辑：直接调用disconnect，Muduo会处理线程安全问题
-            // 注意：disconnect()应该在EventLoop线程中调用，但Muduo内部会处理
-            try {
-                // 先关闭连接（如果还连接着）
-                muduo::net::TcpConnectionPtr conn = _conn;
-                if (conn && conn->connected())
-                {
-                    // shutdown需要在EventLoop线程中执行
-                    muduo::net::EventLoop* loop = _client.getLoop();
-                    if (loop)
-                    {
-                        // 使用runInLoop确保在正确的线程中执行
-                        // 注意：这里不捕获this，而是捕获conn的副本
-                        loop->runInLoop([conn]() {
-                            if (conn && conn->connected())
-                            {
-                                conn->shutdown();
-                            }
-                        });
-                    }
-                }
-                
-                // disconnect()会处理连接关闭，Muduo内部会确保线程安全
-                _client.disconnect();
-                
-                // 等待连接关闭完成
-                std::this_thread::sleep_for(std::chrono::milliseconds(500));
-            } catch (...) {
-                // 忽略所有错误，避免崩溃
-            }
-        }
-        
-        // 析构函数
-        // 注意：不要在析构函数中调用disconnect，因为EventLoop可能已经停止
-        // 应该在测试代码中显式调用disconnect
-        ~Connection()
-        {
-            // 不调用disconnect，让TcpClient自然析构
-            // Muduo的TcpClient析构函数会处理连接关闭
+            _state->close();
+            _worker->loop()->runInLoop([client = _client] {
+                client->stop();
+                if (auto conn = client->connection())
+                    conn->forceClose();
+            });
         }
 
     private:
-        void basicResponse(const muduo::net::TcpConnectionPtr &conn, const basicCommonResponsePtr &message, muduo::Timestamp)
+        void stopClient()
         {
-            // 1. 找到信道
-            Channel::ptr channel = _channel_manager->get(message->cid());
-            if (channel.get() == nullptr)
-            {
-                DLOG("未找到信道信息！");
-                return;
-            }
-            // 2. 将得到的响应对象，添加到信道的基础响应hash_map中
-            channel->putBasicResponse(message);
+            _state->close();
+            // TcpClient 在 I/O 线程析构，避免与连接关闭回调并发。
+            auto stopped = std::make_shared<std::promise<void>>();
+            auto done = stopped->get_future();
+            auto loop = _worker->loop();
+            loop->runInLoop([client = std::move(_client), stopped, loop]() mutable {
+                client->stop();
+                if (auto conn = client->connection())
+                    conn->forceClose();
+                loop->queueInLoop([client = std::move(client), stopped, loop]() mutable {
+                    // forceClose 之后还会排入 connectDestroyed，等它移除 I/O 监听。
+                    loop->queueInLoop([client = std::move(client), stopped]() mutable {
+                        client.reset();
+                        stopped->set_value();
+                    });
+                });
+            });
+            if (!loop->isInLoopThread())
+                done.wait();
         }
-        void consumeResponse(const muduo::net::TcpConnectionPtr &conn, const basicConsumeResponsePtr &message, muduo::Timestamp)
-        {
-            // 1. 找到信道
-            Channel::ptr channel = _channel_manager->get(message->cid());
-            if (channel.get() == nullptr)
-            {
-                DLOG("未找到信道信息！");
-                return;
-            }
-            // 2. 封装异步任务（消息处理任务），抛入线程池
-            _worker->pool.push([channel, message]()
-                               { channel->consume(message); });
-        }
-        
-        void onUnknownMessage(const muduo::net::TcpConnectionPtr &conn, const MessagePtr &message, muduo::Timestamp)
-        {
-            LOG_INFO << "onUnknownMessage: " << message->GetTypeName();
-            conn->shutdown();
-        }
-        void onConnection(const muduo::net::TcpConnectionPtr &conn)
-        {
-            if (conn->connected())
-            {
-                _latch.countDown(); // 唤醒主线程中的阻塞
-                _conn = conn;
-            }
-            else
-            {
-                // 连接关闭时的操作
-                _conn.reset();
-            }
-        }
-
-    private:
-        muduo::CountDownLatch _latch;       // 实现同步的
-        muduo::net::TcpConnectionPtr _conn; // 客户端对应的连接
-        muduo::net::TcpClient _client;      // 客户端
-        ProtobufDispatcher _dispatcher;     // 请求分发器
-        ProtobufCodecPtr _codec;            // 协议处理器
 
         AsyncWorker::ptr _worker;
-        ChannelManager::ptr _channel_manager;
-        std::atomic<bool> _disconnected{false};  // 标记是否已断开连接
+        std::shared_ptr<State> _state;
+        std::shared_ptr<muduo::net::TcpClient> _client;
     };
 }
 

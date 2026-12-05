@@ -1,9 +1,11 @@
 #ifndef __M_CHANNEL_H__
 #define __M_CHANNEL_H__
+#include <chrono>
 #include <iostream>
 #include <condition_variable>
 #include <unordered_map>
 #include <muduo/net/TcpConnection.h>
+#include <muduo/net/EventLoop.h>
 #include "../mqthird/muduo/protoc/codec.h"
 #include "../mqthird/muduo/protoc/dispatcher.h"
 #include "../mqcommon/mq_logger.hpp"
@@ -28,8 +30,6 @@ namespace MQ
         {
         }
 
-        ~Channel() { basicCancel(); }
-
         std::string cid() { return _cid; }
 
         bool openChannel()
@@ -38,20 +38,16 @@ namespace MQ
             openChannelRequest req;
             req.set_rid(rid);
             req.set_cid(_cid);
-            _codec->send(_conn, req);
-            basicCommonResponsePtr resp = waitResponse(rid);
-            return resp->ok();
+            return request(req);
         }
 
-        void closeChannel()
+        bool closeChannel()
         {
             std::string rid = UUIDHelper::uuid();
             closeChannelRequest req;
             req.set_rid(rid);
             req.set_cid(_cid);
-            _codec->send(_conn, req);
-            waitResponse(rid);
-            return;
+            return request(req);
         }
 
         bool declareExchange(
@@ -70,25 +66,18 @@ namespace MQ
             req.set_exchange_type(type);
             req.set_durable(durable);
             req.set_auto_delete(auto_delete);
-            req.mutable_args()->swap(args);
-            // 发送请求
-            _codec->send(_conn, req);
-            // 等待响应
-            basicCommonResponsePtr resp = waitResponse(rid);
-            // 返回
-            return resp->ok();
+            *req.mutable_args() = args;
+            return request(req);
         }
 
-        void deleteExchange(const std::string &name)
+        bool deleteExchange(const std::string &name)
         {
             std::string rid = UUIDHelper::uuid();
             deleteExchangeRequest req;
             req.set_rid(rid);
             req.set_cid(_cid);
             req.set_exchange_name(name);
-            _codec->send(_conn, req);
-            waitResponse(rid);
-            return;
+            return request(req);
         }
 
         bool declareQueue(
@@ -106,22 +95,18 @@ namespace MQ
             req.set_durable(qdurable);
             req.set_auto_delete(qauto_delete);
             req.set_exclusive(qexclusive);
-            req.mutable_args()->swap(qargs);
-            _codec->send(_conn, req);
-            basicCommonResponsePtr resp = waitResponse(rid);
-            return resp->ok();
+            *req.mutable_args() = qargs;
+            return request(req);
         }
 
-        void deleteQueue(const std::string &qname)
+        bool deleteQueue(const std::string &qname)
         {
             std::string rid = UUIDHelper::uuid();
             deleteQueueRequest req;
             req.set_rid(rid);
             req.set_cid(_cid);
             req.set_queue_name(qname);
-            _codec->send(_conn, req);
-            waitResponse(rid);
-            return;
+            return request(req);
         }
 
         bool queueBind(
@@ -136,12 +121,10 @@ namespace MQ
             req.set_exchange_name(ename);
             req.set_queue_name(qname);
             req.set_binding_key(key);
-            _codec->send(_conn, req);
-            basicCommonResponsePtr resp = waitResponse(rid);
-            return resp->ok();
+            return request(req);
         }
 
-        void queueUnBind(const std::string &ename, const std::string &qname)
+        bool queueUnBind(const std::string &ename, const std::string &qname)
         {
             std::string rid = UUIDHelper::uuid();
             queueUnBindRequest req;
@@ -149,12 +132,10 @@ namespace MQ
             req.set_cid(_cid);
             req.set_exchange_name(ename);
             req.set_queue_name(qname);
-            _codec->send(_conn, req);
-            waitResponse(rid);
-            return;
+            return request(req);
         }
 
-        void basicPublish(
+        bool basicPublish(
             const std::string &ename,
             const BasicProperties *bp,
             const std::string &body)
@@ -171,111 +152,116 @@ namespace MQ
                 req.mutable_properties()->set_delivery_mode(bp->delivery_mode());
                 req.mutable_properties()->set_routing_key(bp->routing_key());
             }
-            _codec->send(_conn, req);
-            waitResponse(rid);
-            return;
+            return request(req);
         }
 
-        void basicAck(const std::string &msgid)
+        bool basicAck(const std::string &msgid)
         {
-            if (_consumer.get() == nullptr)
-            {
-                DLOG("消息确认时，找不到消费者信息!");
-                return;
-            }
-            std::string rid = UUIDHelper::uuid();
-            basicAckRequest req;
-            req.set_rid(rid);
-            req.set_cid(_cid);
-            req.set_queue_name(_consumer->qname);
-            req.set_message_id(msgid);
-            _codec->send(_conn, req);
-            waitResponse(rid);
-            return;
-        }
-
-        void basicCancel()
-        {
-            if (_consumer.get() == nullptr)
-            {
-                return;
-            }
-            std::string rid = UUIDHelper::uuid();
-            basicCancelRequest req;
-            req.set_rid(rid);
-            req.set_cid(_cid);
-            req.set_queue_name(_consumer->qname);
-            req.set_consumer_tag(_consumer->tag);
-            _codec->send(_conn, req);
-            waitResponse(rid);
-            _consumer.reset();
-            return;
-        }
-
-        bool basicConsume(
-            const std::string &consumer_tag,
-            const std::string &queue_name,
-            bool auto_ack,
-            const ConsumerCallback &cb)
-        {
-            if (_consumer.get() != nullptr)
-            {
-                DLOG("当前信道已订阅其他队列消息!");
+            auto consumer = currentConsumer();
+            if (!consumer || consumer->auto_ack)
                 return false;
+            basicAckRequest req;
+            req.set_rid(UUIDHelper::uuid());
+            req.set_cid(_cid);
+            req.set_queue_name(consumer->qname);
+            req.set_message_id(msgid);
+            return request(req);
+        }
+
+        bool basicCancel()
+        {
+            std::lock_guard<std::mutex> operation(_subscription_mutex);
+            auto consumer = currentConsumer();
+            if (!consumer)
+                return false;
+            basicCancelRequest req;
+            req.set_rid(UUIDHelper::uuid());
+            req.set_cid(_cid);
+            req.set_queue_name(consumer->qname);
+            req.set_consumer_tag(consumer->tag);
+            if (!request(req))
+                return false;
+            std::lock_guard<std::mutex> lock(_mutex);
+            _consumer.reset();
+            return true;
+        }
+
+        bool basicConsume(const std::string &consumer_tag, const std::string &queue_name,
+                          bool auto_ack, const ConsumerCallback &cb)
+        {
+            std::lock_guard<std::mutex> operation(_subscription_mutex);
+            {
+                std::lock_guard<std::mutex> lock(_mutex);
+                if (_consumer || _closed || !cb)
+                    return false;
+                // 订阅回包和第一条消息可能连着到，先准备本地回调。
+                _consumer = std::make_shared<Consumer>(consumer_tag, queue_name, auto_ack, cb);
             }
-            std::string rid = UUIDHelper::uuid();
             basicConsumeRequest req;
-            req.set_rid(rid);
+            req.set_rid(UUIDHelper::uuid());
             req.set_cid(_cid);
             req.set_queue_name(queue_name);
             req.set_consumer_tag(consumer_tag);
             req.set_auto_ack(auto_ack);
-            _codec->send(_conn, req);
-            basicCommonResponsePtr resp = waitResponse(rid); 
-            std::cout << "请求id is " <<  rid << std::endl;
-            if (resp->ok() == false)
-            {
-                DLOG("订阅添加失败!");
-                return false;
-            }
-            _consumer = std::make_shared<Consumer>(consumer_tag, queue_name, auto_ack, cb);
-            return true;
+            if (request(req))
+                return true;
+            std::lock_guard<std::mutex> lock(_mutex);
+            _consumer.reset();
+            return false;
         }
 
-    public:
-        // 连接收到基础响应后，向hash_map中添加响应
         void putBasicResponse(const basicCommonResponsePtr &resp)
         {
-            std::unique_lock<std::mutex> lock(_mutex);
-            _basic_resp.insert(std::make_pair(resp->rid(), resp));
+            std::lock_guard<std::mutex> lock(_mutex);
+            auto it = _basic_resp.find(resp->rid());
+            if (it != _basic_resp.end())
+            {
+                it->second = resp;
+                _cv.notify_all();
+            }
+        }
+
+        void consume(const basicConsumeResponsePtr &resp)
+        {
+            auto consumer = currentConsumer();
+            if (consumer && consumer->tag == resp->consumer_tag())
+                consumer->callback(resp->consumer_tag(), &resp->properties(), resp->body());
+        }
+
+        void transportClosed()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _closed = true;
+            _conn.reset();
+            _consumer.reset();
             _cv.notify_all();
         }
 
-        // 连接收到消息推送后，需要通过信道找到对应的消费者对象，通过回调函数进行消息处理
-        void consume(const basicConsumeResponsePtr &resp)
+    private:
+        Consumer::ptr currentConsumer()
         {
-            if (_consumer.get() == nullptr)
-            {
-                DLOG("消息处理时，未找到订阅者信息!");
-                return;
-            }
-            if (_consumer->tag != resp->consumer_tag())
-            {
-                DLOG("收到的推送消息中的消费者标识，与当前信道消费者标识不一致!");
-                return;
-            }
-            _consumer->callback(resp->consumer_tag(), resp->mutable_properties(), resp->body());
+            std::lock_guard<std::mutex> lock(_mutex);
+            return _consumer;
         }
 
-    private:
-        basicCommonResponsePtr waitResponse(const std::string &rid)
+        template <typename Request>
+        bool request(const Request &req)
         {
             std::unique_lock<std::mutex> lock(_mutex);
-            _cv.wait(lock, [&rid, this]()
-                     { return _basic_resp.find(rid) != _basic_resp.end(); });
-            basicCommonResponsePtr basic_resp = _basic_resp[rid];
-            _basic_resp.erase(rid);
-            return basic_resp;
+            if (_closed || _conn->getLoop()->isInLoopThread())
+                return false;
+            _basic_resp.emplace(req.rid(), nullptr);
+            // Muduo 的连接状态只在它自己的 I/O 线程读取。
+            _conn->getLoop()->queueInLoop([conn = _conn, codec = _codec, req] {
+                if (conn->connected())
+                    codec->send(conn, req);
+            });
+            _cv.wait_for(lock, std::chrono::seconds(3), [this, &req] {
+                return _closed || _basic_resp.at(req.rid()) != nullptr;
+            });
+            auto resp = std::move(_basic_resp.at(req.rid()));
+            _basic_resp.erase(req.rid());
+            return resp && resp->ok();
         }
 
     private:
@@ -284,6 +270,8 @@ namespace MQ
         ProtobufCodecPtr _codec;
         Consumer::ptr _consumer;
         std::mutex _mutex;
+        std::mutex _subscription_mutex;
+        bool _closed = false;
         std::condition_variable _cv;
         std::unordered_map<std::string, basicCommonResponsePtr> _basic_resp;
     };
@@ -307,6 +295,14 @@ namespace MQ
         {
             std::unique_lock<std::mutex> lock(_mutex);
             _channels.erase(cid);
+        }
+
+        void transportClosed()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            for (const auto &entry : _channels)
+                entry.second->transportClosed();
+            _channels.clear();
         }
 
         Channel::ptr get(const std::string &cid)

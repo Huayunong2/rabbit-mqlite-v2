@@ -7,7 +7,7 @@
 #include "../mqcommon/mq_helper.hpp"
 #include "../mqcommon/mq_msg.pb.h"
 
-#include "../mqcommon/mq_threadpool.hpp"
+#include <muduo/net/EventLoop.h>
 #include "../mqcommon/mq_proto.pb.h"
 #include "mq_consumer.hpp"
 #include "mq_host.hpp"
@@ -37,24 +37,19 @@ namespace MQ
                 const VirtualHost::ptr &host,
                 const ConsumerManager::ptr &cmp,
                 const ProtobufCodecPtr &codec,
-                const muduo::net::TcpConnectionPtr &conn,
-                const threadpool::ptr &pool)
-            : _cid(id), _host(host), _cmp(cmp), _codec(codec), _conn(conn), _pool(pool)
+                const muduo::net::TcpConnectionPtr &conn)
+            : _cid(id), _host(host), _cmp(cmp), _codec(codec), _conn(conn)
         {
             DLOG("new channel %s", _cid.c_str());
         }
-        ~Channel()
-        {
-            if (_consumer.get() != nullptr)
-            {
-                _cmp->remove(_consumer->tag, _consumer->qname);
-            }
-            DLOG("delete channel %s", _cid.c_str());
-        }
+        ~Channel() { stopConsumer(); }
 
         // 交换机的声明与删除
         void declareExchange(const declareExchangeRequestPtr &req)
         {
+            if (req->exchange_name().empty() ||
+                (req->exchange_type() != DIRECT && req->exchange_type() != FANOUT && req->exchange_type() != TOPIC))
+                return basicResponse(false, req->rid(), req->cid());
             bool ret = _host->declareExchange(req->exchange_name(),
                                               req->exchange_type(), req->durable(),
                                               req->auto_delete(), req->args());
@@ -70,6 +65,10 @@ namespace MQ
         // 队列的声明与删除
         void declareQueue(const declareQueueRequestPtr &req)
         {
+            const auto &name = req->queue_name();
+            if (name.empty() || name == "." || name == ".." || name.find_first_not_of(
+                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos)
+                return basicResponse(false, req->rid(), req->cid());
             bool ret = _host->declareQueue(req->queue_name(), req->durable(), req->exclusive(), req->auto_delete(), req->args());
             if (ret == false)
             {
@@ -121,65 +120,103 @@ namespace MQ
                 routing_key = properties->routing_key();
             }
 
-            for (auto &binding : mqbm)
+            bool routed = false;
+            bool ok = true;
+            for (const auto &binding : mqbm)
             {
-                if (Router::route(ep->type, routing_key, binding.second->binding_key))
-                {
-                    // 3.将消息添加到队列中
-                    _host->basicPublish(binding.first, properties, req->body());
-                    // 4.向线程池中添加一个消息消费任务(向指定队列的订阅者推送消息——线程池完成)
-                    auto task = std::bind(&Channel::consume, this, binding.first);
-                    _pool->push(task);
-                }
+                if (!Router::route(ep->type, routing_key, binding.second->binding_key))
+                    continue;
+                routed = true;
+                if (_host->basicPublish(binding.first, properties, req->body()))
+                    schedule(_conn->getLoop(), _host, _cmp, binding.first);
+                else
+                    ok = false;
             }
-            return basicResponse(true, req->rid(), req->cid());
+            // 广播可能部分成功，不回滚已经入队的消息。
+            basicResponse(routed && ok, req->rid(), req->cid());
         }
 
-        // 消息的确认
         void basicAck(const basicAckRequestPtr &req)
         {
-            _host->basicAck(req->queue_name(), req->message_id());
-            return basicResponse(true, req->rid(), req->cid());
+            const bool ok = _consumer && !_consumer->auto_ack &&
+                            _consumer->qname == req->queue_name() &&
+                            _host->basicAck(req->queue_name(), req->message_id(), _consumer->owner);
+            basicResponse(ok, req->rid(), req->cid());
+            if (ok && _consumer->pending-- == Consumer::kPrefetch)
+                schedule(_conn->getLoop(), _host, _cmp, _consumer->qname);
         }
 
-        // 订阅队列消息
         void basicConsume(const basicConsumeRequestPtr &req)
         {
-            // 1.判断队列是否存在
-            bool ret = _host->existsQueue(req->queue_name());
-            if (!ret)
-            {
+            if (_consumer || req->consumer_tag().empty() || !_host->existsQueue(req->queue_name()))
                 return basicResponse(false, req->rid(), req->cid());
-            }
-            // 2.创建队列消费者
-            auto cb = std::bind(&Channel::callback, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3);
-            // 创建消费者后，当前channel角色就是个消费者
+
+            // 回调不依赖信道对象；确认订阅后再投递已有消息。
+            auto cb = [conn = _conn, cid = _cid, codec = _codec](
+                const std::string &tag, const BasicProperties *bp, const std::string &body)
+            {
+                basicConsumeResponse resp;
+                resp.set_cid(cid);
+                resp.set_body(body);
+                resp.set_consumer_tag(tag);
+                *resp.mutable_properties() = *bp;
+                codec->send(conn, resp);
+            };
             _consumer = _cmp->create(req->consumer_tag(), req->queue_name(), req->auto_ack(), cb);
-            return basicResponse(true, req->rid(), req->cid());
+            basicResponse(static_cast<bool>(_consumer), req->rid(), req->cid());
+            if (_consumer)
+                schedule(_conn->getLoop(), _host, _cmp, _consumer->qname);
         }
 
-        // 取消订阅
         void basicCancel(const basicCancelRequestPtr &req)
         {
-            _cmp->remove(req->consumer_tag(), req->queue_name());
-            return basicResponse(true, req->rid(), req->cid());
+            const bool ok = _consumer && _consumer->tag == req->consumer_tag() &&
+                            _consumer->qname == req->queue_name();
+            if (ok)
+                stopConsumer();
+            basicResponse(ok, req->rid(), req->cid());
         }
 
     private:
-        void callback(const std::string tag, const BasicProperties *bp, const std::string &body)
+        void stopConsumer()
         {
-            // 针对参数组织处推送消息请求，将消息推送给channel对应客户端
-            basicConsumeResponse resp;
-            resp.set_cid(_cid);
-            resp.set_body(body);
-            resp.set_consumer_tag(tag);
-            if (bp)
-            {
-                resp.mutable_properties()->set_id(bp->id());
-                resp.mutable_properties()->set_delivery_mode(bp->delivery_mode());
-                resp.mutable_properties()->set_routing_key(bp->routing_key());
-            }
-            _codec->send(_conn, resp);
+            if (!_consumer)
+                return;
+            auto consumer = std::move(_consumer);
+            _cmp->remove(consumer);
+            _host->requeue(consumer->qname, consumer->owner);
+            if (!_cmp->empty(consumer->qname))
+                schedule(_conn->getLoop(), _host, _cmp, consumer->qname);
+        }
+
+        static void schedule(muduo::net::EventLoop *loop, const VirtualHost::ptr &host,
+                             const ConsumerManager::ptr &consumers, const std::string &queue)
+        {
+            if (!consumers->markScheduled(queue))
+                return;
+            loop->queueInLoop([loop, host, consumers, queue] {
+                consumers->clearScheduled(queue);
+                // 控制每轮的投递量，不让积压队列长期占用 I/O 线程。
+                constexpr size_t kBatch = 64;
+                const auto count = std::min(host->readyCount(queue), size_t{kBatch});
+                for (size_t i = 0; i < count; ++i)
+                {
+                    auto consumer = consumers->choose(queue);
+                    if (!consumer)
+                        return;
+                    auto msg = host->basicConsume(queue, consumer->owner);
+                    if (!msg)
+                        return;
+                    const auto &payload = msg->payload();
+                    consumer->callback(consumer->tag, &payload.properties(), payload.body());
+                    if (!consumer->auto_ack)
+                        ++consumer->pending;
+                    else if (!host->basicAck(queue, payload.properties().id(), consumer->owner))
+                        ELOG("队列 %s 自动确认失败: %s", queue.c_str(), payload.properties().id().c_str());
+                }
+                if (count == kBatch)
+                    schedule(loop, host, consumers, queue);
+            });
         }
 
         void basicResponse(bool ok, const std::string &rid, const std::string &cid)
@@ -191,30 +228,6 @@ namespace MQ
             _codec->send(_conn, resp);
         }
 
-        void consume(const std::string &qname)
-        {
-            // 指定队列消费消息
-            // 1.从队列中取出一条消息
-            MessagePtr mp = _host->basicConsume(qname);
-            if (mp.get() == nullptr)
-            {
-                DLOG("执行消费任务时，队列 %s 没有消息!", qname.c_str());
-                return;
-            }
-            // 2.从队列订阅者中取出一个订阅者
-            Consumer::ptr cp = _cmp->choose(qname);
-            if (cp.get() == nullptr)
-            {
-                DLOG("执行消费任务时，队列 %s 没有消费者!", qname.c_str());
-                return;
-            }
-            // 3.调用订阅者对应的消息处理函数，实现消息的推送
-            cp->callback(cp->tag, mp->mutable_payload()->mutable_properties(), mp->payload().body());
-            // 4.如果订阅者是自动确认——不需要确认，直接删除，否则需要外部确认后再删除
-            if (cp->auto_ack)
-                _host->basicAck(qname, mp->payload().properties().id());
-        }
-
     private:
         std::string _cid;
         Consumer::ptr _consumer;
@@ -222,7 +235,6 @@ namespace MQ
         ProtobufCodecPtr _codec;
         ConsumerManager::ptr _cmp;
         VirtualHost::ptr _host;
-        threadpool::ptr _pool;
     };
 
     class ChannelManager
@@ -234,8 +246,7 @@ namespace MQ
                          const VirtualHost::ptr &host,
                          const ConsumerManager::ptr &cmp,
                          const ProtobufCodecPtr &codec,
-                         const muduo::net::TcpConnectionPtr &conn,
-                         const threadpool::ptr &pool)
+                         const muduo::net::TcpConnectionPtr &conn)
         {
             std::unique_lock<std::mutex> lock(_mutex);
             auto it = _channels.find(id);
@@ -244,7 +255,7 @@ namespace MQ
                 DLOG("信道：%s 已经存在!", id.c_str());
                 return false;
             }
-            auto channel = std::make_shared<Channel>(id, host, cmp, codec, conn, pool);
+            auto channel = std::make_shared<Channel>(id, host, cmp, codec, conn);
             _channels.insert(std::make_pair(id, channel));
             return true;
         }

@@ -178,14 +178,24 @@ namespace MQ
             return _mmp->insert(qname, bp, body, mqp->durable);
         }
 
-        MessagePtr basicConsume(const std::string &qname)
+        size_t readyCount(const std::string &qname)
         {
-            return _mmp->front(qname);
+            return _mmp->getable_count(qname);
         }
 
-        void basicAck(const std::string &qname, const std::string &msg_id)
+        MessagePtr basicConsume(const std::string &qname, const std::string &owner)
         {
-            return _mmp->ack(qname, msg_id);
+            return _mmp->front(qname, owner);
+        }
+
+        bool basicAck(const std::string &qname, const std::string &msg_id, const std::string &owner)
+        {
+            return _mmp->ack(qname, msg_id, owner);
+        }
+
+        void requeue(const std::string &qname, const std::string &owner)
+        {
+            _mmp->requeue(qname, owner);
         }
 
         void clear()

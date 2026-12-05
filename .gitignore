@@ -3,7 +3,6 @@
 *.so
 *.exe
 *.out
-# 注意：*.a 文件在下面单独处理，允许 mqthird/lib/*.a 被提交
 
 # 可执行文件
 mq_server
@@ -76,15 +75,9 @@ CMakeFiles/
 cmake_install.cmake
 Makefile.cmake
 
-# 第三方库编译产物
-# 注意：mqthird/lib/*.a 文件需要保留在仓库中，以便用户可以直接编译项目
-# 如果需要重新编译 muduo 库，运行: cd mqthird/muduo && make
-# 允许 mqthird/lib 目录中的库文件
-!mqthird/lib/
-!mqthird/lib/*.a
-mqthird/bin/
 
-# 其他目录的 .a 文件仍然忽略
 *.a
-!mqthird/lib/*.a
-
+mq_qps_test
+storage_benchmark_test_redis
+/tests/integration
+/data/

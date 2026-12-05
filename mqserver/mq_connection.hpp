@@ -9,17 +9,15 @@ namespace MQ
         Connection(const VirtualHost::ptr &host,
                    const ConsumerManager::ptr &cmp,
                    const ProtobufCodecPtr &codec,
-                   const muduo::net::TcpConnectionPtr &conn,
-                   const threadpool::ptr &pool) : _conn(conn),
+                   const muduo::net::TcpConnectionPtr &conn) : _conn(conn),
                                                   _codec(codec),
                                                   _cmp(cmp),
                                                   _host(host),
-                                                  _pool(pool),
                                                   _channels(std::make_shared<ChannelManager>()) {}
         void openChannel(const openChannelRequestPtr &req)
         {
             // 1. 判断信道ID是否重复,创建信道
-            bool ret = _channels->openChannel(req->cid(), _host, _cmp, _codec, _conn, _pool);
+            bool ret = _channels->openChannel(req->cid(), _host, _cmp, _codec, _conn);
             if (ret == false)
             {
                 DLOG("创建信道的时候，信道ID重复了");
@@ -54,7 +52,6 @@ namespace MQ
         ProtobufCodecPtr _codec;
         ConsumerManager::ptr _cmp;
         VirtualHost::ptr _host;
-        threadpool::ptr _pool;
         ChannelManager::ptr _channels;
     };
 
@@ -66,8 +63,7 @@ namespace MQ
         void newConnection(const VirtualHost::ptr &host,
                            const ConsumerManager::ptr &cmp,
                            const ProtobufCodecPtr &codec,
-                           const muduo::net::TcpConnectionPtr &conn,
-                           const threadpool::ptr &pool)
+                           const muduo::net::TcpConnectionPtr &conn)
         {
             std::unique_lock<std::mutex> lock(_mutex);
             auto it = _conns.find(conn);
@@ -75,7 +71,7 @@ namespace MQ
             {
                 return;
             }
-            Connection::ptr self_conn = std::make_shared<Connection>(host, cmp, codec, conn, pool);
+            Connection::ptr self_conn = std::make_shared<Connection>(host, cmp, codec, conn);
             _conns.insert(std::make_pair(conn, self_conn));
         }
         void delConnection(const muduo::net::TcpConnectionPtr &conn)

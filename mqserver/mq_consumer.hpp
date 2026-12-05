@@ -20,6 +20,7 @@ namespace MQ
         std::string qname;         // 订阅的队列名称
         static constexpr unsigned kPrefetch = 64;
         unsigned pending = 0;
+        bool dead_letter = false;
         bool auto_ack;             // 自动确认标识
         std::function<bool()> writable;
         ConsumerCallback callback; // 消费回调函数
@@ -45,7 +46,7 @@ namespace MQ
     public:
         using ptr = std::shared_ptr<QueueConsumer>;
         QueueConsumer(const std::string &qname)
-            : _qname(qname), _rr_seq(0)
+            : _qname(qname)
         {
         }
 
@@ -85,7 +86,7 @@ namespace MQ
         }
 
         // RR轮转获取
-        Consumer::ptr choose()
+        Consumer::ptr choose(bool dead)
         {
             std::unique_lock<std::mutex> lock(_mutex);
             if (_consumers.size() == 0)
@@ -94,17 +95,20 @@ namespace MQ
             }
             for (size_t i = 0; i < _consumers.size(); ++i)
             {
-                auto consumer = _consumers[_rr_seq++ % _consumers.size()];
-                if (consumer->pending < Consumer::kPrefetch && consumer->writable())
+                auto consumer = _consumers[_rr_seq[dead]++ % _consumers.size()];
+                if (consumer->dead_letter == dead && consumer->pending < Consumer::kPrefetch && consumer->writable())
                     return consumer;
             }
             return {};
         }
 
-        bool empty()
+        bool empty(bool dead)
         {
             std::unique_lock<std::mutex> lock(_mutex);
-            return _consumers.size() == 0;
+            for (const auto &consumer : _consumers)
+                if (consumer->dead_letter == dead)
+                    return false;
+            return true;
         }
 
         bool exists(const std::string &ctag)
@@ -124,13 +128,13 @@ namespace MQ
         {
             std::unique_lock<std::mutex> lock(_mutex);
             _consumers.clear();
-            _rr_seq = 0;
+            _rr_seq[0] = _rr_seq[1] = 0;
         }
 
     private:
         std::string _qname;                    // 队列名称
         std::mutex _mutex;                     // 保护消费者列表的互斥锁
-        uint64_t _rr_seq;                      // 轮询序列号
+        uint64_t _rr_seq[2]{};                      // 轮询序列号
         std::vector<Consumer::ptr> _consumers; // 消费者列表
     };
 
@@ -194,7 +198,7 @@ namespace MQ
             return qcp->remove(target);
         }
 
-        Consumer::ptr choose(const std::string &queue_name)
+        Consumer::ptr choose(const std::string &queue_name, bool dead)
         {
             QueueConsumer::ptr qcp;
             {
@@ -207,10 +211,10 @@ namespace MQ
                 }
                 qcp = it->second;
             }
-            return qcp->choose();
+            return qcp->choose(dead);
         }
 
-        bool empty(const std::string &queue_name)
+        bool empty(const std::string &queue_name, bool dead)
         {
             QueueConsumer::ptr qcp;
             {
@@ -223,7 +227,7 @@ namespace MQ
                 }
                 qcp = it->second;
             }
-            return qcp->empty();
+            return qcp->empty(dead);
         }
 
         bool exists(const std::string &ctag, const std::string &queue_name)

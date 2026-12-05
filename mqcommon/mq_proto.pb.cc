@@ -212,6 +212,7 @@ PROTOBUF_CONSTEXPR basicConsumeRequest::basicConsumeRequest(
   , /*decltype(_impl_.cid_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
   , /*decltype(_impl_.consumer_tag_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
   , /*decltype(_impl_.queue_name_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
+  , /*decltype(_impl_.dead_letter_)*/false
   , /*decltype(_impl_.auto_ack_)*/false
   , /*decltype(_impl_._cached_size_)*/{}} {}
 struct basicConsumeRequestDefaultTypeInternal {
@@ -223,6 +224,24 @@ struct basicConsumeRequestDefaultTypeInternal {
   };
 };
 PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 basicConsumeRequestDefaultTypeInternal _basicConsumeRequest_default_instance_;
+PROTOBUF_CONSTEXPR basicRejectRequest::basicRejectRequest(
+    ::_pbi::ConstantInitialized): _impl_{
+    /*decltype(_impl_.rid_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
+  , /*decltype(_impl_.cid_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
+  , /*decltype(_impl_.queue_name_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
+  , /*decltype(_impl_.message_id_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
+  , /*decltype(_impl_.delivery_tag_)*/uint64_t{0u}
+  , /*decltype(_impl_.requeue_)*/false
+  , /*decltype(_impl_._cached_size_)*/{}} {}
+struct basicRejectRequestDefaultTypeInternal {
+  PROTOBUF_CONSTEXPR basicRejectRequestDefaultTypeInternal()
+      : _instance(::_pbi::ConstantInitialized{}) {}
+  ~basicRejectRequestDefaultTypeInternal() {}
+  union {
+    basicRejectRequest _instance;
+  };
+};
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 basicRejectRequestDefaultTypeInternal _basicRejectRequest_default_instance_;
 PROTOBUF_CONSTEXPR basicCancelRequest::basicCancelRequest(
     ::_pbi::ConstantInitialized): _impl_{
     /*decltype(_impl_.rid_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
@@ -279,6 +298,11 @@ PROTOBUF_CONSTEXPR QueueStats::QueueStats(
   , /*decltype(_impl_.redeliveries_)*/uint64_t{0u}
   , /*decltype(_impl_.max_messages_)*/uint64_t{0u}
   , /*decltype(_impl_.max_body_bytes_)*/uint64_t{0u}
+  , /*decltype(_impl_.dead_ready_)*/uint64_t{0u}
+  , /*decltype(_impl_.dead_unacked_)*/uint64_t{0u}
+  , /*decltype(_impl_.dead_lettered_)*/uint64_t{0u}
+  , /*decltype(_impl_.retry_pending_)*/uint64_t{0u}
+  , /*decltype(_impl_.max_attempts_)*/0u
   , /*decltype(_impl_._cached_size_)*/{}} {}
 struct QueueStatsDefaultTypeInternal {
   PROTOBUF_CONSTEXPR QueueStatsDefaultTypeInternal()
@@ -307,7 +331,7 @@ struct basicCommonResponseDefaultTypeInternal {
 };
 PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 basicCommonResponseDefaultTypeInternal _basicCommonResponse_default_instance_;
 }  // namespace MQ
-static ::_pb::Metadata file_level_metadata_mq_5fproto_2eproto[18];
+static ::_pb::Metadata file_level_metadata_mq_5fproto_2eproto[19];
 static const ::_pb::EnumDescriptor* file_level_enum_descriptors_mq_5fproto_2eproto[1];
 static constexpr ::_pb::ServiceDescriptor const** file_level_service_descriptors_mq_5fproto_2eproto = nullptr;
 
@@ -445,7 +469,20 @@ const uint32_t TableStruct_mq_5fproto_2eproto::offsets[] PROTOBUF_SECTION_VARIAB
   PROTOBUF_FIELD_OFFSET(::MQ::basicConsumeRequest, _impl_.cid_),
   PROTOBUF_FIELD_OFFSET(::MQ::basicConsumeRequest, _impl_.consumer_tag_),
   PROTOBUF_FIELD_OFFSET(::MQ::basicConsumeRequest, _impl_.queue_name_),
+  PROTOBUF_FIELD_OFFSET(::MQ::basicConsumeRequest, _impl_.dead_letter_),
   PROTOBUF_FIELD_OFFSET(::MQ::basicConsumeRequest, _impl_.auto_ack_),
+  ~0u,  // no _has_bits_
+  PROTOBUF_FIELD_OFFSET(::MQ::basicRejectRequest, _internal_metadata_),
+  ~0u,  // no _extensions_
+  ~0u,  // no _oneof_case_
+  ~0u,  // no _weak_field_map_
+  ~0u,  // no _inlined_string_donated_
+  PROTOBUF_FIELD_OFFSET(::MQ::basicRejectRequest, _impl_.rid_),
+  PROTOBUF_FIELD_OFFSET(::MQ::basicRejectRequest, _impl_.cid_),
+  PROTOBUF_FIELD_OFFSET(::MQ::basicRejectRequest, _impl_.queue_name_),
+  PROTOBUF_FIELD_OFFSET(::MQ::basicRejectRequest, _impl_.message_id_),
+  PROTOBUF_FIELD_OFFSET(::MQ::basicRejectRequest, _impl_.delivery_tag_),
+  PROTOBUF_FIELD_OFFSET(::MQ::basicRejectRequest, _impl_.requeue_),
   ~0u,  // no _has_bits_
   PROTOBUF_FIELD_OFFSET(::MQ::basicCancelRequest, _internal_metadata_),
   ~0u,  // no _extensions_
@@ -488,6 +525,11 @@ const uint32_t TableStruct_mq_5fproto_2eproto::offsets[] PROTOBUF_SECTION_VARIAB
   PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.redeliveries_),
   PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.max_messages_),
   PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.max_body_bytes_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.dead_ready_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.dead_unacked_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.dead_lettered_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.max_attempts_),
+  PROTOBUF_FIELD_OFFSET(::MQ::QueueStats, _impl_.retry_pending_),
   ~0u,  // no _has_bits_
   PROTOBUF_FIELD_OFFSET(::MQ::basicCommonResponse, _internal_metadata_),
   ~0u,  // no _extensions_
@@ -514,11 +556,12 @@ static const ::_pbi::MigrationSchema schemas[] PROTOBUF_SECTION_VARIABLE(protode
   { 101, -1, -1, sizeof(::MQ::basicPublishRequest)},
   { 112, -1, -1, sizeof(::MQ::basicAckRequest)},
   { 123, -1, -1, sizeof(::MQ::basicConsumeRequest)},
-  { 134, -1, -1, sizeof(::MQ::basicCancelRequest)},
-  { 144, -1, -1, sizeof(::MQ::basicConsumeResponse)},
-  { 154, -1, -1, sizeof(::MQ::queueStatsRequest)},
-  { 163, -1, -1, sizeof(::MQ::QueueStats)},
-  { 176, -1, -1, sizeof(::MQ::basicCommonResponse)},
+  { 135, -1, -1, sizeof(::MQ::basicRejectRequest)},
+  { 147, -1, -1, sizeof(::MQ::basicCancelRequest)},
+  { 157, -1, -1, sizeof(::MQ::basicConsumeResponse)},
+  { 167, -1, -1, sizeof(::MQ::queueStatsRequest)},
+  { 176, -1, -1, sizeof(::MQ::QueueStats)},
+  { 194, -1, -1, sizeof(::MQ::basicCommonResponse)},
 };
 
 static const ::_pb::Message* const file_default_instances[] = {
@@ -535,6 +578,7 @@ static const ::_pb::Message* const file_default_instances[] = {
   &::MQ::_basicPublishRequest_default_instance_._instance,
   &::MQ::_basicAckRequest_default_instance_._instance,
   &::MQ::_basicConsumeRequest_default_instance_._instance,
+  &::MQ::_basicRejectRequest_default_instance_._instance,
   &::MQ::_basicCancelRequest_default_instance_._instance,
   &::MQ::_basicConsumeResponse_default_instance_._instance,
   &::MQ::_queueStatsRequest_default_instance_._instance,
@@ -572,40 +616,46 @@ const char descriptor_table_protodef_mq_5fproto_2eproto[] PROTOBUF_SECTION_VARIA
   "perties\030\005 \001(\0132\023.MQ.BasicProperties\"i\n\017ba"
   "sicAckRequest\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022"
   "\022\n\nqueue_name\030\003 \001(\t\022\022\n\nmessage_id\030\004 \001(\t\022"
-  "\024\n\014delivery_tag\030\005 \001(\004\"k\n\023basicConsumeReq"
-  "uest\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022\024\n\014consum"
-  "er_tag\030\003 \001(\t\022\022\n\nqueue_name\030\004 \001(\t\022\020\n\010auto"
-  "_ack\030\005 \001(\010\"X\n\022basicCancelRequest\022\013\n\003rid\030"
-  "\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022\024\n\014consumer_tag\030\003 \001(\t"
-  "\022\022\n\nqueue_name\030\004 \001(\t\"p\n\024basicConsumeResp"
-  "onse\022\013\n\003cid\030\001 \001(\t\022\024\n\014consumer_tag\030\002 \001(\t\022"
-  "\014\n\004body\030\003 \001(\t\022\'\n\nproperties\030\004 \001(\0132\023.MQ.B"
-  "asicProperties\"A\n\021queueStatsRequest\022\013\n\003r"
-  "id\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022\022\n\nqueue_name\030\003 \001("
-  "\t\"\225\001\n\nQueueStats\022\r\n\005ready\030\001 \001(\004\022\017\n\007unack"
-  "ed\030\002 \001(\004\022\017\n\007writing\030\003 \001(\004\022\022\n\nbody_bytes\030"
-  "\004 \001(\004\022\024\n\014redeliveries\030\005 \001(\004\022\024\n\014max_messa"
-  "ges\030\006 \001(\004\022\026\n\016max_body_bytes\030\007 \001(\004\"x\n\023bas"
-  "icCommonResponse\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001"
-  "(\t\022\n\n\002ok\030\003 \001(\010\022\034\n\004code\030\004 \001(\0162\016.MQ.Result"
-  "Code\022\035\n\005stats\030\005 \001(\0132\016.MQ.QueueStats*\233\002\n\n"
-  "ResultCode\022\026\n\022RESULT_UNSPECIFIED\020\000\022\r\n\tRE"
-  "SULT_OK\020\001\022\024\n\020RESULT_NOT_FOUND\020\002\022\023\n\017RESUL"
-  "T_NO_ROUTE\020\003\022\025\n\021RESULT_QUEUE_FULL\020\004\022\027\n\023R"
-  "ESULT_DUPLICATE_ID\020\005\022\030\n\024RESULT_STORAGE_E"
-  "RROR\020\006\022\027\n\023RESULT_STORAGE_BUSY\020\007\022\024\n\020RESUL"
-  "T_STALE_ACK\020\010\022\022\n\016RESULT_INVALID\020\t\022\022\n\016RES"
-  "ULT_PARTIAL\020\n\022\032\n\026RESULT_TRANSPORT_ERROR\020"
-  "\013b\006proto3"
+  "\024\n\014delivery_tag\030\005 \001(\004\"\200\001\n\023basicConsumeRe"
+  "quest\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022\024\n\014consu"
+  "mer_tag\030\003 \001(\t\022\022\n\nqueue_name\030\004 \001(\t\022\023\n\013dea"
+  "d_letter\030\006 \001(\010\022\020\n\010auto_ack\030\005 \001(\010\"}\n\022basi"
+  "cRejectRequest\022\013\n\003rid\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t"
+  "\022\022\n\nqueue_name\030\003 \001(\t\022\022\n\nmessage_id\030\004 \001(\t"
+  "\022\024\n\014delivery_tag\030\005 \001(\004\022\017\n\007requeue\030\006 \001(\010\""
+  "X\n\022basicCancelRequest\022\013\n\003rid\030\001 \001(\t\022\013\n\003ci"
+  "d\030\002 \001(\t\022\024\n\014consumer_tag\030\003 \001(\t\022\022\n\nqueue_n"
+  "ame\030\004 \001(\t\"p\n\024basicConsumeResponse\022\013\n\003cid"
+  "\030\001 \001(\t\022\024\n\014consumer_tag\030\002 \001(\t\022\014\n\004body\030\003 \001"
+  "(\t\022\'\n\nproperties\030\004 \001(\0132\023.MQ.BasicPropert"
+  "ies\"A\n\021queueStatsRequest\022\013\n\003rid\030\001 \001(\t\022\013\n"
+  "\003cid\030\002 \001(\t\022\022\n\nqueue_name\030\003 \001(\t\"\203\002\n\nQueue"
+  "Stats\022\r\n\005ready\030\001 \001(\004\022\017\n\007unacked\030\002 \001(\004\022\017\n"
+  "\007writing\030\003 \001(\004\022\022\n\nbody_bytes\030\004 \001(\004\022\024\n\014re"
+  "deliveries\030\005 \001(\004\022\024\n\014max_messages\030\006 \001(\004\022\026"
+  "\n\016max_body_bytes\030\007 \001(\004\022\022\n\ndead_ready\030\010 \001"
+  "(\004\022\024\n\014dead_unacked\030\t \001(\004\022\025\n\rdead_lettere"
+  "d\030\n \001(\004\022\024\n\014max_attempts\030\013 \001(\r\022\025\n\rretry_p"
+  "ending\030\014 \001(\004\"x\n\023basicCommonResponse\022\013\n\003r"
+  "id\030\001 \001(\t\022\013\n\003cid\030\002 \001(\t\022\n\n\002ok\030\003 \001(\010\022\034\n\004cod"
+  "e\030\004 \001(\0162\016.MQ.ResultCode\022\035\n\005stats\030\005 \001(\0132\016"
+  ".MQ.QueueStats*\233\002\n\nResultCode\022\026\n\022RESULT_"
+  "UNSPECIFIED\020\000\022\r\n\tRESULT_OK\020\001\022\024\n\020RESULT_N"
+  "OT_FOUND\020\002\022\023\n\017RESULT_NO_ROUTE\020\003\022\025\n\021RESUL"
+  "T_QUEUE_FULL\020\004\022\027\n\023RESULT_DUPLICATE_ID\020\005\022"
+  "\030\n\024RESULT_STORAGE_ERROR\020\006\022\027\n\023RESULT_STOR"
+  "AGE_BUSY\020\007\022\024\n\020RESULT_STALE_ACK\020\010\022\022\n\016RESU"
+  "LT_INVALID\020\t\022\022\n\016RESULT_PARTIAL\020\n\022\032\n\026RESU"
+  "LT_TRANSPORT_ERROR\020\013b\006proto3"
   ;
 static const ::_pbi::DescriptorTable* const descriptor_table_mq_5fproto_2eproto_deps[1] = {
   &::descriptor_table_mq_5fmsg_2eproto,
 };
 static ::_pbi::once_flag descriptor_table_mq_5fproto_2eproto_once;
 const ::_pbi::DescriptorTable descriptor_table_mq_5fproto_2eproto = {
-    false, false, 2129, descriptor_table_protodef_mq_5fproto_2eproto,
+    false, false, 2388, descriptor_table_protodef_mq_5fproto_2eproto,
     "mq_proto.proto",
-    &descriptor_table_mq_5fproto_2eproto_once, descriptor_table_mq_5fproto_2eproto_deps, 1, 18,
+    &descriptor_table_mq_5fproto_2eproto_once, descriptor_table_mq_5fproto_2eproto_deps, 1, 19,
     schemas, file_default_instances, TableStruct_mq_5fproto_2eproto::offsets,
     file_level_metadata_mq_5fproto_2eproto, file_level_enum_descriptors_mq_5fproto_2eproto,
     file_level_service_descriptors_mq_5fproto_2eproto,
@@ -4252,6 +4302,7 @@ basicConsumeRequest::basicConsumeRequest(const basicConsumeRequest& from)
     , decltype(_impl_.cid_){}
     , decltype(_impl_.consumer_tag_){}
     , decltype(_impl_.queue_name_){}
+    , decltype(_impl_.dead_letter_){}
     , decltype(_impl_.auto_ack_){}
     , /*decltype(_impl_._cached_size_)*/{}};
 
@@ -4288,7 +4339,9 @@ basicConsumeRequest::basicConsumeRequest(const basicConsumeRequest& from)
     _this->_impl_.queue_name_.Set(from._internal_queue_name(), 
       _this->GetArenaForAllocation());
   }
-  _this->_impl_.auto_ack_ = from._impl_.auto_ack_;
+  ::memcpy(&_impl_.dead_letter_, &from._impl_.dead_letter_,
+    static_cast<size_t>(reinterpret_cast<char*>(&_impl_.auto_ack_) -
+    reinterpret_cast<char*>(&_impl_.dead_letter_)) + sizeof(_impl_.auto_ack_));
   // @@protoc_insertion_point(copy_constructor:MQ.basicConsumeRequest)
 }
 
@@ -4301,6 +4354,7 @@ inline void basicConsumeRequest::SharedCtor(
     , decltype(_impl_.cid_){}
     , decltype(_impl_.consumer_tag_){}
     , decltype(_impl_.queue_name_){}
+    , decltype(_impl_.dead_letter_){false}
     , decltype(_impl_.auto_ack_){false}
     , /*decltype(_impl_._cached_size_)*/{}
   };
@@ -4353,7 +4407,9 @@ void basicConsumeRequest::Clear() {
   _impl_.cid_.ClearToEmpty();
   _impl_.consumer_tag_.ClearToEmpty();
   _impl_.queue_name_.ClearToEmpty();
-  _impl_.auto_ack_ = false;
+  ::memset(&_impl_.dead_letter_, 0, static_cast<size_t>(
+      reinterpret_cast<char*>(&_impl_.auto_ack_) -
+      reinterpret_cast<char*>(&_impl_.dead_letter_)) + sizeof(_impl_.auto_ack_));
   _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
 }
 
@@ -4407,6 +4463,14 @@ const char* basicConsumeRequest::_InternalParse(const char* ptr, ::_pbi::ParseCo
       case 5:
         if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 40)) {
           _impl_.auto_ack_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // bool dead_letter = 6;
+      case 6:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 48)) {
+          _impl_.dead_letter_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
           CHK_(ptr);
         } else
           goto handle_unusual;
@@ -4486,6 +4550,12 @@ uint8_t* basicConsumeRequest::_InternalSerialize(
     target = ::_pbi::WireFormatLite::WriteBoolToArray(5, this->_internal_auto_ack(), target);
   }
 
+  // bool dead_letter = 6;
+  if (this->_internal_dead_letter() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteBoolToArray(6, this->_internal_dead_letter(), target);
+  }
+
   if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
     target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
         _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
@@ -4530,6 +4600,11 @@ size_t basicConsumeRequest::ByteSizeLong() const {
         this->_internal_queue_name());
   }
 
+  // bool dead_letter = 6;
+  if (this->_internal_dead_letter() != 0) {
+    total_size += 1 + 1;
+  }
+
   // bool auto_ack = 5;
   if (this->_internal_auto_ack() != 0) {
     total_size += 1 + 1;
@@ -4564,6 +4639,9 @@ void basicConsumeRequest::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, co
   }
   if (!from._internal_queue_name().empty()) {
     _this->_internal_set_queue_name(from._internal_queue_name());
+  }
+  if (from._internal_dead_letter() != 0) {
+    _this->_internal_set_dead_letter(from._internal_dead_letter());
   }
   if (from._internal_auto_ack() != 0) {
     _this->_internal_set_auto_ack(from._internal_auto_ack());
@@ -4603,13 +4681,431 @@ void basicConsumeRequest::InternalSwap(basicConsumeRequest* other) {
       &_impl_.queue_name_, lhs_arena,
       &other->_impl_.queue_name_, rhs_arena
   );
-  swap(_impl_.auto_ack_, other->_impl_.auto_ack_);
+  ::PROTOBUF_NAMESPACE_ID::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(basicConsumeRequest, _impl_.auto_ack_)
+      + sizeof(basicConsumeRequest::_impl_.auto_ack_)
+      - PROTOBUF_FIELD_OFFSET(basicConsumeRequest, _impl_.dead_letter_)>(
+          reinterpret_cast<char*>(&_impl_.dead_letter_),
+          reinterpret_cast<char*>(&other->_impl_.dead_letter_));
 }
 
 ::PROTOBUF_NAMESPACE_ID::Metadata basicConsumeRequest::GetMetadata() const {
   return ::_pbi::AssignDescriptors(
       &descriptor_table_mq_5fproto_2eproto_getter, &descriptor_table_mq_5fproto_2eproto_once,
       file_level_metadata_mq_5fproto_2eproto[12]);
+}
+
+// ===================================================================
+
+class basicRejectRequest::_Internal {
+ public:
+};
+
+basicRejectRequest::basicRejectRequest(::PROTOBUF_NAMESPACE_ID::Arena* arena,
+                         bool is_message_owned)
+  : ::PROTOBUF_NAMESPACE_ID::Message(arena, is_message_owned) {
+  SharedCtor(arena, is_message_owned);
+  // @@protoc_insertion_point(arena_constructor:MQ.basicRejectRequest)
+}
+basicRejectRequest::basicRejectRequest(const basicRejectRequest& from)
+  : ::PROTOBUF_NAMESPACE_ID::Message() {
+  basicRejectRequest* const _this = this; (void)_this;
+  new (&_impl_) Impl_{
+      decltype(_impl_.rid_){}
+    , decltype(_impl_.cid_){}
+    , decltype(_impl_.queue_name_){}
+    , decltype(_impl_.message_id_){}
+    , decltype(_impl_.delivery_tag_){}
+    , decltype(_impl_.requeue_){}
+    , /*decltype(_impl_._cached_size_)*/{}};
+
+  _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+  _impl_.rid_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.rid_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (!from._internal_rid().empty()) {
+    _this->_impl_.rid_.Set(from._internal_rid(), 
+      _this->GetArenaForAllocation());
+  }
+  _impl_.cid_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.cid_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (!from._internal_cid().empty()) {
+    _this->_impl_.cid_.Set(from._internal_cid(), 
+      _this->GetArenaForAllocation());
+  }
+  _impl_.queue_name_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.queue_name_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (!from._internal_queue_name().empty()) {
+    _this->_impl_.queue_name_.Set(from._internal_queue_name(), 
+      _this->GetArenaForAllocation());
+  }
+  _impl_.message_id_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.message_id_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (!from._internal_message_id().empty()) {
+    _this->_impl_.message_id_.Set(from._internal_message_id(), 
+      _this->GetArenaForAllocation());
+  }
+  ::memcpy(&_impl_.delivery_tag_, &from._impl_.delivery_tag_,
+    static_cast<size_t>(reinterpret_cast<char*>(&_impl_.requeue_) -
+    reinterpret_cast<char*>(&_impl_.delivery_tag_)) + sizeof(_impl_.requeue_));
+  // @@protoc_insertion_point(copy_constructor:MQ.basicRejectRequest)
+}
+
+inline void basicRejectRequest::SharedCtor(
+    ::_pb::Arena* arena, bool is_message_owned) {
+  (void)arena;
+  (void)is_message_owned;
+  new (&_impl_) Impl_{
+      decltype(_impl_.rid_){}
+    , decltype(_impl_.cid_){}
+    , decltype(_impl_.queue_name_){}
+    , decltype(_impl_.message_id_){}
+    , decltype(_impl_.delivery_tag_){uint64_t{0u}}
+    , decltype(_impl_.requeue_){false}
+    , /*decltype(_impl_._cached_size_)*/{}
+  };
+  _impl_.rid_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.rid_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  _impl_.cid_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.cid_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  _impl_.queue_name_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.queue_name_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  _impl_.message_id_.InitDefault();
+  #ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+    _impl_.message_id_.Set("", GetArenaForAllocation());
+  #endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+}
+
+basicRejectRequest::~basicRejectRequest() {
+  // @@protoc_insertion_point(destructor:MQ.basicRejectRequest)
+  if (auto *arena = _internal_metadata_.DeleteReturnArena<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>()) {
+  (void)arena;
+    return;
+  }
+  SharedDtor();
+}
+
+inline void basicRejectRequest::SharedDtor() {
+  GOOGLE_DCHECK(GetArenaForAllocation() == nullptr);
+  _impl_.rid_.Destroy();
+  _impl_.cid_.Destroy();
+  _impl_.queue_name_.Destroy();
+  _impl_.message_id_.Destroy();
+}
+
+void basicRejectRequest::SetCachedSize(int size) const {
+  _impl_._cached_size_.Set(size);
+}
+
+void basicRejectRequest::Clear() {
+// @@protoc_insertion_point(message_clear_start:MQ.basicRejectRequest)
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  _impl_.rid_.ClearToEmpty();
+  _impl_.cid_.ClearToEmpty();
+  _impl_.queue_name_.ClearToEmpty();
+  _impl_.message_id_.ClearToEmpty();
+  ::memset(&_impl_.delivery_tag_, 0, static_cast<size_t>(
+      reinterpret_cast<char*>(&_impl_.requeue_) -
+      reinterpret_cast<char*>(&_impl_.delivery_tag_)) + sizeof(_impl_.requeue_));
+  _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
+}
+
+const char* basicRejectRequest::_InternalParse(const char* ptr, ::_pbi::ParseContext* ctx) {
+#define CHK_(x) if (PROTOBUF_PREDICT_FALSE(!(x))) goto failure
+  while (!ctx->Done(&ptr)) {
+    uint32_t tag;
+    ptr = ::_pbi::ReadTag(ptr, &tag);
+    switch (tag >> 3) {
+      // string rid = 1;
+      case 1:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 10)) {
+          auto str = _internal_mutable_rid();
+          ptr = ::_pbi::InlineGreedyStringParser(str, ptr, ctx);
+          CHK_(ptr);
+          CHK_(::_pbi::VerifyUTF8(str, "MQ.basicRejectRequest.rid"));
+        } else
+          goto handle_unusual;
+        continue;
+      // string cid = 2;
+      case 2:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 18)) {
+          auto str = _internal_mutable_cid();
+          ptr = ::_pbi::InlineGreedyStringParser(str, ptr, ctx);
+          CHK_(ptr);
+          CHK_(::_pbi::VerifyUTF8(str, "MQ.basicRejectRequest.cid"));
+        } else
+          goto handle_unusual;
+        continue;
+      // string queue_name = 3;
+      case 3:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 26)) {
+          auto str = _internal_mutable_queue_name();
+          ptr = ::_pbi::InlineGreedyStringParser(str, ptr, ctx);
+          CHK_(ptr);
+          CHK_(::_pbi::VerifyUTF8(str, "MQ.basicRejectRequest.queue_name"));
+        } else
+          goto handle_unusual;
+        continue;
+      // string message_id = 4;
+      case 4:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 34)) {
+          auto str = _internal_mutable_message_id();
+          ptr = ::_pbi::InlineGreedyStringParser(str, ptr, ctx);
+          CHK_(ptr);
+          CHK_(::_pbi::VerifyUTF8(str, "MQ.basicRejectRequest.message_id"));
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 delivery_tag = 5;
+      case 5:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 40)) {
+          _impl_.delivery_tag_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // bool requeue = 6;
+      case 6:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 48)) {
+          _impl_.requeue_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      default:
+        goto handle_unusual;
+    }  // switch
+  handle_unusual:
+    if ((tag == 0) || ((tag & 7) == 4)) {
+      CHK_(ptr);
+      ctx->SetLastTag(tag);
+      goto message_done;
+    }
+    ptr = UnknownFieldParse(
+        tag,
+        _internal_metadata_.mutable_unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(),
+        ptr, ctx);
+    CHK_(ptr != nullptr);
+  }  // while
+message_done:
+  return ptr;
+failure:
+  ptr = nullptr;
+  goto message_done;
+#undef CHK_
+}
+
+uint8_t* basicRejectRequest::_InternalSerialize(
+    uint8_t* target, ::PROTOBUF_NAMESPACE_ID::io::EpsCopyOutputStream* stream) const {
+  // @@protoc_insertion_point(serialize_to_array_start:MQ.basicRejectRequest)
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  // string rid = 1;
+  if (!this->_internal_rid().empty()) {
+    ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::VerifyUtf8String(
+      this->_internal_rid().data(), static_cast<int>(this->_internal_rid().length()),
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::SERIALIZE,
+      "MQ.basicRejectRequest.rid");
+    target = stream->WriteStringMaybeAliased(
+        1, this->_internal_rid(), target);
+  }
+
+  // string cid = 2;
+  if (!this->_internal_cid().empty()) {
+    ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::VerifyUtf8String(
+      this->_internal_cid().data(), static_cast<int>(this->_internal_cid().length()),
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::SERIALIZE,
+      "MQ.basicRejectRequest.cid");
+    target = stream->WriteStringMaybeAliased(
+        2, this->_internal_cid(), target);
+  }
+
+  // string queue_name = 3;
+  if (!this->_internal_queue_name().empty()) {
+    ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::VerifyUtf8String(
+      this->_internal_queue_name().data(), static_cast<int>(this->_internal_queue_name().length()),
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::SERIALIZE,
+      "MQ.basicRejectRequest.queue_name");
+    target = stream->WriteStringMaybeAliased(
+        3, this->_internal_queue_name(), target);
+  }
+
+  // string message_id = 4;
+  if (!this->_internal_message_id().empty()) {
+    ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::VerifyUtf8String(
+      this->_internal_message_id().data(), static_cast<int>(this->_internal_message_id().length()),
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::SERIALIZE,
+      "MQ.basicRejectRequest.message_id");
+    target = stream->WriteStringMaybeAliased(
+        4, this->_internal_message_id(), target);
+  }
+
+  // uint64 delivery_tag = 5;
+  if (this->_internal_delivery_tag() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(5, this->_internal_delivery_tag(), target);
+  }
+
+  // bool requeue = 6;
+  if (this->_internal_requeue() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteBoolToArray(6, this->_internal_requeue(), target);
+  }
+
+  if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
+    target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+        _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:MQ.basicRejectRequest)
+  return target;
+}
+
+size_t basicRejectRequest::ByteSizeLong() const {
+// @@protoc_insertion_point(message_byte_size_start:MQ.basicRejectRequest)
+  size_t total_size = 0;
+
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  // string rid = 1;
+  if (!this->_internal_rid().empty()) {
+    total_size += 1 +
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::StringSize(
+        this->_internal_rid());
+  }
+
+  // string cid = 2;
+  if (!this->_internal_cid().empty()) {
+    total_size += 1 +
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::StringSize(
+        this->_internal_cid());
+  }
+
+  // string queue_name = 3;
+  if (!this->_internal_queue_name().empty()) {
+    total_size += 1 +
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::StringSize(
+        this->_internal_queue_name());
+  }
+
+  // string message_id = 4;
+  if (!this->_internal_message_id().empty()) {
+    total_size += 1 +
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::StringSize(
+        this->_internal_message_id());
+  }
+
+  // uint64 delivery_tag = 5;
+  if (this->_internal_delivery_tag() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_delivery_tag());
+  }
+
+  // bool requeue = 6;
+  if (this->_internal_requeue() != 0) {
+    total_size += 1 + 1;
+  }
+
+  return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
+}
+
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData basicRejectRequest::_class_data_ = {
+    ::PROTOBUF_NAMESPACE_ID::Message::CopyWithSourceCheck,
+    basicRejectRequest::MergeImpl
+};
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*basicRejectRequest::GetClassData() const { return &_class_data_; }
+
+
+void basicRejectRequest::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg) {
+  auto* const _this = static_cast<basicRejectRequest*>(&to_msg);
+  auto& from = static_cast<const basicRejectRequest&>(from_msg);
+  // @@protoc_insertion_point(class_specific_merge_from_start:MQ.basicRejectRequest)
+  GOOGLE_DCHECK_NE(&from, _this);
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  if (!from._internal_rid().empty()) {
+    _this->_internal_set_rid(from._internal_rid());
+  }
+  if (!from._internal_cid().empty()) {
+    _this->_internal_set_cid(from._internal_cid());
+  }
+  if (!from._internal_queue_name().empty()) {
+    _this->_internal_set_queue_name(from._internal_queue_name());
+  }
+  if (!from._internal_message_id().empty()) {
+    _this->_internal_set_message_id(from._internal_message_id());
+  }
+  if (from._internal_delivery_tag() != 0) {
+    _this->_internal_set_delivery_tag(from._internal_delivery_tag());
+  }
+  if (from._internal_requeue() != 0) {
+    _this->_internal_set_requeue(from._internal_requeue());
+  }
+  _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+}
+
+void basicRejectRequest::CopyFrom(const basicRejectRequest& from) {
+// @@protoc_insertion_point(class_specific_copy_from_start:MQ.basicRejectRequest)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+bool basicRejectRequest::IsInitialized() const {
+  return true;
+}
+
+void basicRejectRequest::InternalSwap(basicRejectRequest* other) {
+  using std::swap;
+  auto* lhs_arena = GetArenaForAllocation();
+  auto* rhs_arena = other->GetArenaForAllocation();
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr::InternalSwap(
+      &_impl_.rid_, lhs_arena,
+      &other->_impl_.rid_, rhs_arena
+  );
+  ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr::InternalSwap(
+      &_impl_.cid_, lhs_arena,
+      &other->_impl_.cid_, rhs_arena
+  );
+  ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr::InternalSwap(
+      &_impl_.queue_name_, lhs_arena,
+      &other->_impl_.queue_name_, rhs_arena
+  );
+  ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr::InternalSwap(
+      &_impl_.message_id_, lhs_arena,
+      &other->_impl_.message_id_, rhs_arena
+  );
+  ::PROTOBUF_NAMESPACE_ID::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(basicRejectRequest, _impl_.requeue_)
+      + sizeof(basicRejectRequest::_impl_.requeue_)
+      - PROTOBUF_FIELD_OFFSET(basicRejectRequest, _impl_.delivery_tag_)>(
+          reinterpret_cast<char*>(&_impl_.delivery_tag_),
+          reinterpret_cast<char*>(&other->_impl_.delivery_tag_));
+}
+
+::PROTOBUF_NAMESPACE_ID::Metadata basicRejectRequest::GetMetadata() const {
+  return ::_pbi::AssignDescriptors(
+      &descriptor_table_mq_5fproto_2eproto_getter, &descriptor_table_mq_5fproto_2eproto_once,
+      file_level_metadata_mq_5fproto_2eproto[13]);
 }
 
 // ===================================================================
@@ -4962,7 +5458,7 @@ void basicCancelRequest::InternalSwap(basicCancelRequest* other) {
 ::PROTOBUF_NAMESPACE_ID::Metadata basicCancelRequest::GetMetadata() const {
   return ::_pbi::AssignDescriptors(
       &descriptor_table_mq_5fproto_2eproto_getter, &descriptor_table_mq_5fproto_2eproto_once,
-      file_level_metadata_mq_5fproto_2eproto[13]);
+      file_level_metadata_mq_5fproto_2eproto[14]);
 }
 
 // ===================================================================
@@ -5313,7 +5809,7 @@ void basicConsumeResponse::InternalSwap(basicConsumeResponse* other) {
 ::PROTOBUF_NAMESPACE_ID::Metadata basicConsumeResponse::GetMetadata() const {
   return ::_pbi::AssignDescriptors(
       &descriptor_table_mq_5fproto_2eproto_getter, &descriptor_table_mq_5fproto_2eproto_once,
-      file_level_metadata_mq_5fproto_2eproto[14]);
+      file_level_metadata_mq_5fproto_2eproto[15]);
 }
 
 // ===================================================================
@@ -5616,7 +6112,7 @@ void queueStatsRequest::InternalSwap(queueStatsRequest* other) {
 ::PROTOBUF_NAMESPACE_ID::Metadata queueStatsRequest::GetMetadata() const {
   return ::_pbi::AssignDescriptors(
       &descriptor_table_mq_5fproto_2eproto_getter, &descriptor_table_mq_5fproto_2eproto_once,
-      file_level_metadata_mq_5fproto_2eproto[15]);
+      file_level_metadata_mq_5fproto_2eproto[16]);
 }
 
 // ===================================================================
@@ -5642,12 +6138,17 @@ QueueStats::QueueStats(const QueueStats& from)
     , decltype(_impl_.redeliveries_){}
     , decltype(_impl_.max_messages_){}
     , decltype(_impl_.max_body_bytes_){}
+    , decltype(_impl_.dead_ready_){}
+    , decltype(_impl_.dead_unacked_){}
+    , decltype(_impl_.dead_lettered_){}
+    , decltype(_impl_.retry_pending_){}
+    , decltype(_impl_.max_attempts_){}
     , /*decltype(_impl_._cached_size_)*/{}};
 
   _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
   ::memcpy(&_impl_.ready_, &from._impl_.ready_,
-    static_cast<size_t>(reinterpret_cast<char*>(&_impl_.max_body_bytes_) -
-    reinterpret_cast<char*>(&_impl_.ready_)) + sizeof(_impl_.max_body_bytes_));
+    static_cast<size_t>(reinterpret_cast<char*>(&_impl_.max_attempts_) -
+    reinterpret_cast<char*>(&_impl_.ready_)) + sizeof(_impl_.max_attempts_));
   // @@protoc_insertion_point(copy_constructor:MQ.QueueStats)
 }
 
@@ -5663,6 +6164,11 @@ inline void QueueStats::SharedCtor(
     , decltype(_impl_.redeliveries_){uint64_t{0u}}
     , decltype(_impl_.max_messages_){uint64_t{0u}}
     , decltype(_impl_.max_body_bytes_){uint64_t{0u}}
+    , decltype(_impl_.dead_ready_){uint64_t{0u}}
+    , decltype(_impl_.dead_unacked_){uint64_t{0u}}
+    , decltype(_impl_.dead_lettered_){uint64_t{0u}}
+    , decltype(_impl_.retry_pending_){uint64_t{0u}}
+    , decltype(_impl_.max_attempts_){0u}
     , /*decltype(_impl_._cached_size_)*/{}
   };
 }
@@ -5691,8 +6197,8 @@ void QueueStats::Clear() {
   (void) cached_has_bits;
 
   ::memset(&_impl_.ready_, 0, static_cast<size_t>(
-      reinterpret_cast<char*>(&_impl_.max_body_bytes_) -
-      reinterpret_cast<char*>(&_impl_.ready_)) + sizeof(_impl_.max_body_bytes_));
+      reinterpret_cast<char*>(&_impl_.max_attempts_) -
+      reinterpret_cast<char*>(&_impl_.ready_)) + sizeof(_impl_.max_attempts_));
   _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
 }
 
@@ -5754,6 +6260,46 @@ const char* QueueStats::_InternalParse(const char* ptr, ::_pbi::ParseContext* ct
       case 7:
         if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 56)) {
           _impl_.max_body_bytes_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 dead_ready = 8;
+      case 8:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 64)) {
+          _impl_.dead_ready_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 dead_unacked = 9;
+      case 9:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 72)) {
+          _impl_.dead_unacked_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 dead_lettered = 10;
+      case 10:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 80)) {
+          _impl_.dead_lettered_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint32 max_attempts = 11;
+      case 11:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 88)) {
+          _impl_.max_attempts_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint32(&ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      // uint64 retry_pending = 12;
+      case 12:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 96)) {
+          _impl_.retry_pending_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
           CHK_(ptr);
         } else
           goto handle_unusual;
@@ -5829,6 +6375,36 @@ uint8_t* QueueStats::_InternalSerialize(
     target = ::_pbi::WireFormatLite::WriteUInt64ToArray(7, this->_internal_max_body_bytes(), target);
   }
 
+  // uint64 dead_ready = 8;
+  if (this->_internal_dead_ready() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(8, this->_internal_dead_ready(), target);
+  }
+
+  // uint64 dead_unacked = 9;
+  if (this->_internal_dead_unacked() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(9, this->_internal_dead_unacked(), target);
+  }
+
+  // uint64 dead_lettered = 10;
+  if (this->_internal_dead_lettered() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(10, this->_internal_dead_lettered(), target);
+  }
+
+  // uint32 max_attempts = 11;
+  if (this->_internal_max_attempts() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt32ToArray(11, this->_internal_max_attempts(), target);
+  }
+
+  // uint64 retry_pending = 12;
+  if (this->_internal_retry_pending() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt64ToArray(12, this->_internal_retry_pending(), target);
+  }
+
   if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
     target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
         _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
@@ -5880,6 +6456,31 @@ size_t QueueStats::ByteSizeLong() const {
     total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_max_body_bytes());
   }
 
+  // uint64 dead_ready = 8;
+  if (this->_internal_dead_ready() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_dead_ready());
+  }
+
+  // uint64 dead_unacked = 9;
+  if (this->_internal_dead_unacked() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_dead_unacked());
+  }
+
+  // uint64 dead_lettered = 10;
+  if (this->_internal_dead_lettered() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_dead_lettered());
+  }
+
+  // uint64 retry_pending = 12;
+  if (this->_internal_retry_pending() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(this->_internal_retry_pending());
+  }
+
+  // uint32 max_attempts = 11;
+  if (this->_internal_max_attempts() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt32SizePlusOne(this->_internal_max_attempts());
+  }
+
   return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
 }
 
@@ -5919,6 +6520,21 @@ void QueueStats::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PRO
   if (from._internal_max_body_bytes() != 0) {
     _this->_internal_set_max_body_bytes(from._internal_max_body_bytes());
   }
+  if (from._internal_dead_ready() != 0) {
+    _this->_internal_set_dead_ready(from._internal_dead_ready());
+  }
+  if (from._internal_dead_unacked() != 0) {
+    _this->_internal_set_dead_unacked(from._internal_dead_unacked());
+  }
+  if (from._internal_dead_lettered() != 0) {
+    _this->_internal_set_dead_lettered(from._internal_dead_lettered());
+  }
+  if (from._internal_retry_pending() != 0) {
+    _this->_internal_set_retry_pending(from._internal_retry_pending());
+  }
+  if (from._internal_max_attempts() != 0) {
+    _this->_internal_set_max_attempts(from._internal_max_attempts());
+  }
   _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
 }
 
@@ -5937,8 +6553,8 @@ void QueueStats::InternalSwap(QueueStats* other) {
   using std::swap;
   _internal_metadata_.InternalSwap(&other->_internal_metadata_);
   ::PROTOBUF_NAMESPACE_ID::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(QueueStats, _impl_.max_body_bytes_)
-      + sizeof(QueueStats::_impl_.max_body_bytes_)
+      PROTOBUF_FIELD_OFFSET(QueueStats, _impl_.max_attempts_)
+      + sizeof(QueueStats::_impl_.max_attempts_)
       - PROTOBUF_FIELD_OFFSET(QueueStats, _impl_.ready_)>(
           reinterpret_cast<char*>(&_impl_.ready_),
           reinterpret_cast<char*>(&other->_impl_.ready_));
@@ -5947,7 +6563,7 @@ void QueueStats::InternalSwap(QueueStats* other) {
 ::PROTOBUF_NAMESPACE_ID::Metadata QueueStats::GetMetadata() const {
   return ::_pbi::AssignDescriptors(
       &descriptor_table_mq_5fproto_2eproto_getter, &descriptor_table_mq_5fproto_2eproto_once,
-      file_level_metadata_mq_5fproto_2eproto[16]);
+      file_level_metadata_mq_5fproto_2eproto[17]);
 }
 
 // ===================================================================
@@ -6304,7 +6920,7 @@ void basicCommonResponse::InternalSwap(basicCommonResponse* other) {
 ::PROTOBUF_NAMESPACE_ID::Metadata basicCommonResponse::GetMetadata() const {
   return ::_pbi::AssignDescriptors(
       &descriptor_table_mq_5fproto_2eproto_getter, &descriptor_table_mq_5fproto_2eproto_once,
-      file_level_metadata_mq_5fproto_2eproto[17]);
+      file_level_metadata_mq_5fproto_2eproto[18]);
 }
 
 // @@protoc_insertion_point(namespace_scope)
@@ -6361,6 +6977,10 @@ Arena::CreateMaybeMessage< ::MQ::basicAckRequest >(Arena* arena) {
 template<> PROTOBUF_NOINLINE ::MQ::basicConsumeRequest*
 Arena::CreateMaybeMessage< ::MQ::basicConsumeRequest >(Arena* arena) {
   return Arena::CreateMessageInternal< ::MQ::basicConsumeRequest >(arena);
+}
+template<> PROTOBUF_NOINLINE ::MQ::basicRejectRequest*
+Arena::CreateMaybeMessage< ::MQ::basicRejectRequest >(Arena* arena) {
+  return Arena::CreateMessageInternal< ::MQ::basicRejectRequest >(arena);
 }
 template<> PROTOBUF_NOINLINE ::MQ::basicCancelRequest*
 Arena::CreateMaybeMessage< ::MQ::basicCancelRequest >(Arena* arena) {

@@ -19,11 +19,21 @@ enum DeliveryMode
     DURABLE = 2;     // 持久化：消息存储在磁盘中，服务器重启后仍存在
 };
 
+enum DeadReason
+{
+    DEAD_NONE = 0;
+    DEAD_TIMEOUT = 1;
+    DEAD_REJECTED = 2;
+    DEAD_DISCONNECTED = 3;
+}
+
 // 消息基本属性
 message BasicProperties 
 {
     string id = 1;                      // 消息唯一标识符
     DeliveryMode delivery_mode = 2;     // 消息持久化模式
+    uint32 failed_deliveries = 5;        // 已记录的失败次数
+    DeadReason dead_reason = 6;          // 死信原因，普通消息为 DEAD_NONE
     uint64 delivery_tag = 4;             // 服务端生成的本次投递编号，发布时忽略
     string routing_key = 3;             // 路由键：用于消息路由匹配
 };

@@ -28,7 +28,12 @@ int main(int argc, char **argv)
                   << "body_bytes=" << stats.body_bytes() << '\n'
                   << "redeliveries=" << stats.redeliveries() << '\n'
                   << "max_messages=" << stats.max_messages() << '\n'
-                  << "max_body_bytes=" << stats.max_body_bytes() << '\n';
+                  << "max_body_bytes=" << stats.max_body_bytes() << '\n'
+                  << "retry_pending=" << stats.retry_pending() << '\n'
+                  << "dead_ready=" << stats.dead_ready() << '\n'
+                  << "dead_unacked=" << stats.dead_unacked() << '\n'
+                  << "dead_lettered=" << stats.dead_lettered() << '\n'
+                  << "max_attempts=" << stats.max_attempts() << '\n';
     }
     catch (const std::exception &error)
     {

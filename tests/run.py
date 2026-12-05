@@ -3,6 +3,7 @@
 import os
 import pathlib
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -20,8 +21,11 @@ def run_phase(data, phase):
         port = sock.getsockname()[1]
     with tempfile.TemporaryFile() as log:
         env = os.environ.copy()
-        if phase == "disk":
-            env["MQ_TEST_DISK_GATE"] = str(data / "pause-fdatasync")
+        if phase in ("disk", "dead_write"):
+            if phase == "disk":
+                env["MQ_TEST_DISK_GATE"] = str(data / "pause-fdatasync")
+            else:
+                env["MQ_TEST_FAIL_SYNC_ONCE"] = str(data / "fail-fdatasync")
             env["LD_PRELOAD"] = str(HERE / "disk_gate.so")
             env["ASAN_OPTIONS"] = env.get("ASAN_OPTIONS", "") + ":verify_asan_link_order=0"
         child = subprocess.Popen(
@@ -69,6 +73,15 @@ def main():
         run_phase(base / "disk", "disk")
         for phase in ("write", "read", "empty"):
             run_phase(base / "restart", phase)
+        run_phase(base / "dead", "dead")
+        data = base / "dead_restart"
+        run_phase(data, "dead_write")
+        # 进程中断留下的半条追加记录不应挡住已同步的数据。
+        with (data / "durable_dead.mqd").open("ab") as damaged:
+            damaged.write(struct.pack("@N", 64))
+            damaged.write(b"partial")
+        run_phase(data, "dead_read")
+        run_phase(data, "dead_empty")
 
 
 if __name__ == "__main__":

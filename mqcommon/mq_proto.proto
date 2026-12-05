@@ -92,8 +92,18 @@ message basicConsumeRequest {
     string cid = 2;          // 信道ID
     string consumer_tag = 3; // 消费者标签：用于标识消费者
     string queue_name = 4;   // 要订阅的队列名称
+    bool dead_letter = 6;   // 订阅该队列的死信视图，只允许手动确认
     bool auto_ack = 5;       // 是否自动确认：true表示消息送达后自动确认，false需要手动发送basicAckRequest
 };
+
+message basicRejectRequest {
+    string rid = 1;
+    string cid = 2;
+    string queue_name = 3;
+    string message_id = 4;
+    uint64 delivery_tag = 5;
+    bool requeue = 6;
+}
 
 // 取消消息消费订阅请求
 message basicCancelRequest {
@@ -140,6 +150,11 @@ message QueueStats {
     uint64 redeliveries = 5;
     uint64 max_messages = 6;
     uint64 max_body_bytes = 7;
+    uint64 dead_ready = 8;
+    uint64 dead_unacked = 9;
+    uint64 dead_lettered = 10;
+    uint32 max_attempts = 11;
+    uint64 retry_pending = 12;
 }
 
 // 通用响应消息

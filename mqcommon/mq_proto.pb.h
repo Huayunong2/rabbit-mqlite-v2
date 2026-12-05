@@ -71,6 +71,9 @@ extern basicConsumeResponseDefaultTypeInternal _basicConsumeResponse_default_ins
 class basicPublishRequest;
 struct basicPublishRequestDefaultTypeInternal;
 extern basicPublishRequestDefaultTypeInternal _basicPublishRequest_default_instance_;
+class basicRejectRequest;
+struct basicRejectRequestDefaultTypeInternal;
+extern basicRejectRequestDefaultTypeInternal _basicRejectRequest_default_instance_;
 class closeChannelRequest;
 struct closeChannelRequestDefaultTypeInternal;
 extern closeChannelRequestDefaultTypeInternal _closeChannelRequest_default_instance_;
@@ -113,6 +116,7 @@ template<> ::MQ::basicCommonResponse* Arena::CreateMaybeMessage<::MQ::basicCommo
 template<> ::MQ::basicConsumeRequest* Arena::CreateMaybeMessage<::MQ::basicConsumeRequest>(Arena*);
 template<> ::MQ::basicConsumeResponse* Arena::CreateMaybeMessage<::MQ::basicConsumeResponse>(Arena*);
 template<> ::MQ::basicPublishRequest* Arena::CreateMaybeMessage<::MQ::basicPublishRequest>(Arena*);
+template<> ::MQ::basicRejectRequest* Arena::CreateMaybeMessage<::MQ::basicRejectRequest>(Arena*);
 template<> ::MQ::closeChannelRequest* Arena::CreateMaybeMessage<::MQ::closeChannelRequest>(Arena*);
 template<> ::MQ::declareExchangeRequest* Arena::CreateMaybeMessage<::MQ::declareExchangeRequest>(Arena*);
 template<> ::MQ::declareExchangeRequest_ArgsEntry_DoNotUse* Arena::CreateMaybeMessage<::MQ::declareExchangeRequest_ArgsEntry_DoNotUse>(Arena*);
@@ -2392,6 +2396,7 @@ class basicConsumeRequest final :
     kCidFieldNumber = 2,
     kConsumerTagFieldNumber = 3,
     kQueueNameFieldNumber = 4,
+    kDeadLetterFieldNumber = 6,
     kAutoAckFieldNumber = 5,
   };
   // string rid = 1;
@@ -2450,6 +2455,15 @@ class basicConsumeRequest final :
   std::string* _internal_mutable_queue_name();
   public:
 
+  // bool dead_letter = 6;
+  void clear_dead_letter();
+  bool dead_letter() const;
+  void set_dead_letter(bool value);
+  private:
+  bool _internal_dead_letter() const;
+  void _internal_set_dead_letter(bool value);
+  public:
+
   // bool auto_ack = 5;
   void clear_auto_ack();
   bool auto_ack() const;
@@ -2471,7 +2485,231 @@ class basicConsumeRequest final :
     ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr cid_;
     ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr consumer_tag_;
     ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr queue_name_;
+    bool dead_letter_;
     bool auto_ack_;
+    mutable ::PROTOBUF_NAMESPACE_ID::internal::CachedSize _cached_size_;
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_mq_5fproto_2eproto;
+};
+// -------------------------------------------------------------------
+
+class basicRejectRequest final :
+    public ::PROTOBUF_NAMESPACE_ID::Message /* @@protoc_insertion_point(class_definition:MQ.basicRejectRequest) */ {
+ public:
+  inline basicRejectRequest() : basicRejectRequest(nullptr) {}
+  ~basicRejectRequest() override;
+  explicit PROTOBUF_CONSTEXPR basicRejectRequest(::PROTOBUF_NAMESPACE_ID::internal::ConstantInitialized);
+
+  basicRejectRequest(const basicRejectRequest& from);
+  basicRejectRequest(basicRejectRequest&& from) noexcept
+    : basicRejectRequest() {
+    *this = ::std::move(from);
+  }
+
+  inline basicRejectRequest& operator=(const basicRejectRequest& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline basicRejectRequest& operator=(basicRejectRequest&& from) noexcept {
+    if (this == &from) return *this;
+    if (GetOwningArena() == from.GetOwningArena()
+  #ifdef PROTOBUF_FORCE_COPY_IN_MOVE
+        && GetOwningArena() != nullptr
+  #endif  // !PROTOBUF_FORCE_COPY_IN_MOVE
+    ) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  static const ::PROTOBUF_NAMESPACE_ID::Descriptor* descriptor() {
+    return GetDescriptor();
+  }
+  static const ::PROTOBUF_NAMESPACE_ID::Descriptor* GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  static const ::PROTOBUF_NAMESPACE_ID::Reflection* GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  static const basicRejectRequest& default_instance() {
+    return *internal_default_instance();
+  }
+  static inline const basicRejectRequest* internal_default_instance() {
+    return reinterpret_cast<const basicRejectRequest*>(
+               &_basicRejectRequest_default_instance_);
+  }
+  static constexpr int kIndexInFileMessages =
+    13;
+
+  friend void swap(basicRejectRequest& a, basicRejectRequest& b) {
+    a.Swap(&b);
+  }
+  inline void Swap(basicRejectRequest* other) {
+    if (other == this) return;
+  #ifdef PROTOBUF_FORCE_COPY_IN_SWAP
+    if (GetOwningArena() != nullptr &&
+        GetOwningArena() == other->GetOwningArena()) {
+   #else  // PROTOBUF_FORCE_COPY_IN_SWAP
+    if (GetOwningArena() == other->GetOwningArena()) {
+  #endif  // !PROTOBUF_FORCE_COPY_IN_SWAP
+      InternalSwap(other);
+    } else {
+      ::PROTOBUF_NAMESPACE_ID::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(basicRejectRequest* other) {
+    if (other == this) return;
+    GOOGLE_DCHECK(GetOwningArena() == other->GetOwningArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  basicRejectRequest* New(::PROTOBUF_NAMESPACE_ID::Arena* arena = nullptr) const final {
+    return CreateMaybeMessage<basicRejectRequest>(arena);
+  }
+  using ::PROTOBUF_NAMESPACE_ID::Message::CopyFrom;
+  void CopyFrom(const basicRejectRequest& from);
+  using ::PROTOBUF_NAMESPACE_ID::Message::MergeFrom;
+  void MergeFrom( const basicRejectRequest& from) {
+    basicRejectRequest::MergeImpl(*this, from);
+  }
+  private:
+  static void MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg);
+  public:
+  PROTOBUF_ATTRIBUTE_REINITIALIZES void Clear() final;
+  bool IsInitialized() const final;
+
+  size_t ByteSizeLong() const final;
+  const char* _InternalParse(const char* ptr, ::PROTOBUF_NAMESPACE_ID::internal::ParseContext* ctx) final;
+  uint8_t* _InternalSerialize(
+      uint8_t* target, ::PROTOBUF_NAMESPACE_ID::io::EpsCopyOutputStream* stream) const final;
+  int GetCachedSize() const final { return _impl_._cached_size_.Get(); }
+
+  private:
+  void SharedCtor(::PROTOBUF_NAMESPACE_ID::Arena* arena, bool is_message_owned);
+  void SharedDtor();
+  void SetCachedSize(int size) const final;
+  void InternalSwap(basicRejectRequest* other);
+
+  private:
+  friend class ::PROTOBUF_NAMESPACE_ID::internal::AnyMetadata;
+  static ::PROTOBUF_NAMESPACE_ID::StringPiece FullMessageName() {
+    return "MQ.basicRejectRequest";
+  }
+  protected:
+  explicit basicRejectRequest(::PROTOBUF_NAMESPACE_ID::Arena* arena,
+                       bool is_message_owned = false);
+  public:
+
+  static const ClassData _class_data_;
+  const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*GetClassData() const final;
+
+  ::PROTOBUF_NAMESPACE_ID::Metadata GetMetadata() const final;
+
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+
+  enum : int {
+    kRidFieldNumber = 1,
+    kCidFieldNumber = 2,
+    kQueueNameFieldNumber = 3,
+    kMessageIdFieldNumber = 4,
+    kDeliveryTagFieldNumber = 5,
+    kRequeueFieldNumber = 6,
+  };
+  // string rid = 1;
+  void clear_rid();
+  const std::string& rid() const;
+  template <typename ArgT0 = const std::string&, typename... ArgT>
+  void set_rid(ArgT0&& arg0, ArgT... args);
+  std::string* mutable_rid();
+  PROTOBUF_NODISCARD std::string* release_rid();
+  void set_allocated_rid(std::string* rid);
+  private:
+  const std::string& _internal_rid() const;
+  inline PROTOBUF_ALWAYS_INLINE void _internal_set_rid(const std::string& value);
+  std::string* _internal_mutable_rid();
+  public:
+
+  // string cid = 2;
+  void clear_cid();
+  const std::string& cid() const;
+  template <typename ArgT0 = const std::string&, typename... ArgT>
+  void set_cid(ArgT0&& arg0, ArgT... args);
+  std::string* mutable_cid();
+  PROTOBUF_NODISCARD std::string* release_cid();
+  void set_allocated_cid(std::string* cid);
+  private:
+  const std::string& _internal_cid() const;
+  inline PROTOBUF_ALWAYS_INLINE void _internal_set_cid(const std::string& value);
+  std::string* _internal_mutable_cid();
+  public:
+
+  // string queue_name = 3;
+  void clear_queue_name();
+  const std::string& queue_name() const;
+  template <typename ArgT0 = const std::string&, typename... ArgT>
+  void set_queue_name(ArgT0&& arg0, ArgT... args);
+  std::string* mutable_queue_name();
+  PROTOBUF_NODISCARD std::string* release_queue_name();
+  void set_allocated_queue_name(std::string* queue_name);
+  private:
+  const std::string& _internal_queue_name() const;
+  inline PROTOBUF_ALWAYS_INLINE void _internal_set_queue_name(const std::string& value);
+  std::string* _internal_mutable_queue_name();
+  public:
+
+  // string message_id = 4;
+  void clear_message_id();
+  const std::string& message_id() const;
+  template <typename ArgT0 = const std::string&, typename... ArgT>
+  void set_message_id(ArgT0&& arg0, ArgT... args);
+  std::string* mutable_message_id();
+  PROTOBUF_NODISCARD std::string* release_message_id();
+  void set_allocated_message_id(std::string* message_id);
+  private:
+  const std::string& _internal_message_id() const;
+  inline PROTOBUF_ALWAYS_INLINE void _internal_set_message_id(const std::string& value);
+  std::string* _internal_mutable_message_id();
+  public:
+
+  // uint64 delivery_tag = 5;
+  void clear_delivery_tag();
+  uint64_t delivery_tag() const;
+  void set_delivery_tag(uint64_t value);
+  private:
+  uint64_t _internal_delivery_tag() const;
+  void _internal_set_delivery_tag(uint64_t value);
+  public:
+
+  // bool requeue = 6;
+  void clear_requeue();
+  bool requeue() const;
+  void set_requeue(bool value);
+  private:
+  bool _internal_requeue() const;
+  void _internal_set_requeue(bool value);
+  public:
+
+  // @@protoc_insertion_point(class_scope:MQ.basicRejectRequest)
+ private:
+  class _Internal;
+
+  template <typename T> friend class ::PROTOBUF_NAMESPACE_ID::Arena::InternalHelper;
+  typedef void InternalArenaConstructable_;
+  typedef void DestructorSkippable_;
+  struct Impl_ {
+    ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr rid_;
+    ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr cid_;
+    ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr queue_name_;
+    ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr message_id_;
+    uint64_t delivery_tag_;
+    bool requeue_;
     mutable ::PROTOBUF_NAMESPACE_ID::internal::CachedSize _cached_size_;
   };
   union { Impl_ _impl_; };
@@ -2527,7 +2765,7 @@ class basicCancelRequest final :
                &_basicCancelRequest_default_instance_);
   }
   static constexpr int kIndexInFileMessages =
-    13;
+    14;
 
   friend void swap(basicCancelRequest& a, basicCancelRequest& b) {
     a.Swap(&b);
@@ -2728,7 +2966,7 @@ class basicConsumeResponse final :
                &_basicConsumeResponse_default_instance_);
   }
   static constexpr int kIndexInFileMessages =
-    14;
+    15;
 
   friend void swap(basicConsumeResponse& a, basicConsumeResponse& b) {
     a.Swap(&b);
@@ -2933,7 +3171,7 @@ class queueStatsRequest final :
                &_queueStatsRequest_default_instance_);
   }
   static constexpr int kIndexInFileMessages =
-    15;
+    16;
 
   friend void swap(queueStatsRequest& a, queueStatsRequest& b) {
     a.Swap(&b);
@@ -3118,7 +3356,7 @@ class QueueStats final :
                &_QueueStats_default_instance_);
   }
   static constexpr int kIndexInFileMessages =
-    16;
+    17;
 
   friend void swap(QueueStats& a, QueueStats& b) {
     a.Swap(&b);
@@ -3198,6 +3436,11 @@ class QueueStats final :
     kRedeliveriesFieldNumber = 5,
     kMaxMessagesFieldNumber = 6,
     kMaxBodyBytesFieldNumber = 7,
+    kDeadReadyFieldNumber = 8,
+    kDeadUnackedFieldNumber = 9,
+    kDeadLetteredFieldNumber = 10,
+    kRetryPendingFieldNumber = 12,
+    kMaxAttemptsFieldNumber = 11,
   };
   // uint64 ready = 1;
   void clear_ready();
@@ -3262,6 +3505,51 @@ class QueueStats final :
   void _internal_set_max_body_bytes(uint64_t value);
   public:
 
+  // uint64 dead_ready = 8;
+  void clear_dead_ready();
+  uint64_t dead_ready() const;
+  void set_dead_ready(uint64_t value);
+  private:
+  uint64_t _internal_dead_ready() const;
+  void _internal_set_dead_ready(uint64_t value);
+  public:
+
+  // uint64 dead_unacked = 9;
+  void clear_dead_unacked();
+  uint64_t dead_unacked() const;
+  void set_dead_unacked(uint64_t value);
+  private:
+  uint64_t _internal_dead_unacked() const;
+  void _internal_set_dead_unacked(uint64_t value);
+  public:
+
+  // uint64 dead_lettered = 10;
+  void clear_dead_lettered();
+  uint64_t dead_lettered() const;
+  void set_dead_lettered(uint64_t value);
+  private:
+  uint64_t _internal_dead_lettered() const;
+  void _internal_set_dead_lettered(uint64_t value);
+  public:
+
+  // uint64 retry_pending = 12;
+  void clear_retry_pending();
+  uint64_t retry_pending() const;
+  void set_retry_pending(uint64_t value);
+  private:
+  uint64_t _internal_retry_pending() const;
+  void _internal_set_retry_pending(uint64_t value);
+  public:
+
+  // uint32 max_attempts = 11;
+  void clear_max_attempts();
+  uint32_t max_attempts() const;
+  void set_max_attempts(uint32_t value);
+  private:
+  uint32_t _internal_max_attempts() const;
+  void _internal_set_max_attempts(uint32_t value);
+  public:
+
   // @@protoc_insertion_point(class_scope:MQ.QueueStats)
  private:
   class _Internal;
@@ -3277,6 +3565,11 @@ class QueueStats final :
     uint64_t redeliveries_;
     uint64_t max_messages_;
     uint64_t max_body_bytes_;
+    uint64_t dead_ready_;
+    uint64_t dead_unacked_;
+    uint64_t dead_lettered_;
+    uint64_t retry_pending_;
+    uint32_t max_attempts_;
     mutable ::PROTOBUF_NAMESPACE_ID::internal::CachedSize _cached_size_;
   };
   union { Impl_ _impl_; };
@@ -3332,7 +3625,7 @@ class basicCommonResponse final :
                &_basicCommonResponse_default_instance_);
   }
   static constexpr int kIndexInFileMessages =
-    17;
+    18;
 
   friend void swap(basicCommonResponse& a, basicCommonResponse& b) {
     a.Swap(&b);
@@ -5681,6 +5974,26 @@ inline void basicConsumeRequest::set_allocated_queue_name(std::string* queue_nam
   // @@protoc_insertion_point(field_set_allocated:MQ.basicConsumeRequest.queue_name)
 }
 
+// bool dead_letter = 6;
+inline void basicConsumeRequest::clear_dead_letter() {
+  _impl_.dead_letter_ = false;
+}
+inline bool basicConsumeRequest::_internal_dead_letter() const {
+  return _impl_.dead_letter_;
+}
+inline bool basicConsumeRequest::dead_letter() const {
+  // @@protoc_insertion_point(field_get:MQ.basicConsumeRequest.dead_letter)
+  return _internal_dead_letter();
+}
+inline void basicConsumeRequest::_internal_set_dead_letter(bool value) {
+  
+  _impl_.dead_letter_ = value;
+}
+inline void basicConsumeRequest::set_dead_letter(bool value) {
+  _internal_set_dead_letter(value);
+  // @@protoc_insertion_point(field_set:MQ.basicConsumeRequest.dead_letter)
+}
+
 // bool auto_ack = 5;
 inline void basicConsumeRequest::clear_auto_ack() {
   _impl_.auto_ack_ = false;
@@ -5699,6 +6012,250 @@ inline void basicConsumeRequest::_internal_set_auto_ack(bool value) {
 inline void basicConsumeRequest::set_auto_ack(bool value) {
   _internal_set_auto_ack(value);
   // @@protoc_insertion_point(field_set:MQ.basicConsumeRequest.auto_ack)
+}
+
+// -------------------------------------------------------------------
+
+// basicRejectRequest
+
+// string rid = 1;
+inline void basicRejectRequest::clear_rid() {
+  _impl_.rid_.ClearToEmpty();
+}
+inline const std::string& basicRejectRequest::rid() const {
+  // @@protoc_insertion_point(field_get:MQ.basicRejectRequest.rid)
+  return _internal_rid();
+}
+template <typename ArgT0, typename... ArgT>
+inline PROTOBUF_ALWAYS_INLINE
+void basicRejectRequest::set_rid(ArgT0&& arg0, ArgT... args) {
+ 
+ _impl_.rid_.Set(static_cast<ArgT0 &&>(arg0), args..., GetArenaForAllocation());
+  // @@protoc_insertion_point(field_set:MQ.basicRejectRequest.rid)
+}
+inline std::string* basicRejectRequest::mutable_rid() {
+  std::string* _s = _internal_mutable_rid();
+  // @@protoc_insertion_point(field_mutable:MQ.basicRejectRequest.rid)
+  return _s;
+}
+inline const std::string& basicRejectRequest::_internal_rid() const {
+  return _impl_.rid_.Get();
+}
+inline void basicRejectRequest::_internal_set_rid(const std::string& value) {
+  
+  _impl_.rid_.Set(value, GetArenaForAllocation());
+}
+inline std::string* basicRejectRequest::_internal_mutable_rid() {
+  
+  return _impl_.rid_.Mutable(GetArenaForAllocation());
+}
+inline std::string* basicRejectRequest::release_rid() {
+  // @@protoc_insertion_point(field_release:MQ.basicRejectRequest.rid)
+  return _impl_.rid_.Release();
+}
+inline void basicRejectRequest::set_allocated_rid(std::string* rid) {
+  if (rid != nullptr) {
+    
+  } else {
+    
+  }
+  _impl_.rid_.SetAllocated(rid, GetArenaForAllocation());
+#ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (_impl_.rid_.IsDefault()) {
+    _impl_.rid_.Set("", GetArenaForAllocation());
+  }
+#endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  // @@protoc_insertion_point(field_set_allocated:MQ.basicRejectRequest.rid)
+}
+
+// string cid = 2;
+inline void basicRejectRequest::clear_cid() {
+  _impl_.cid_.ClearToEmpty();
+}
+inline const std::string& basicRejectRequest::cid() const {
+  // @@protoc_insertion_point(field_get:MQ.basicRejectRequest.cid)
+  return _internal_cid();
+}
+template <typename ArgT0, typename... ArgT>
+inline PROTOBUF_ALWAYS_INLINE
+void basicRejectRequest::set_cid(ArgT0&& arg0, ArgT... args) {
+ 
+ _impl_.cid_.Set(static_cast<ArgT0 &&>(arg0), args..., GetArenaForAllocation());
+  // @@protoc_insertion_point(field_set:MQ.basicRejectRequest.cid)
+}
+inline std::string* basicRejectRequest::mutable_cid() {
+  std::string* _s = _internal_mutable_cid();
+  // @@protoc_insertion_point(field_mutable:MQ.basicRejectRequest.cid)
+  return _s;
+}
+inline const std::string& basicRejectRequest::_internal_cid() const {
+  return _impl_.cid_.Get();
+}
+inline void basicRejectRequest::_internal_set_cid(const std::string& value) {
+  
+  _impl_.cid_.Set(value, GetArenaForAllocation());
+}
+inline std::string* basicRejectRequest::_internal_mutable_cid() {
+  
+  return _impl_.cid_.Mutable(GetArenaForAllocation());
+}
+inline std::string* basicRejectRequest::release_cid() {
+  // @@protoc_insertion_point(field_release:MQ.basicRejectRequest.cid)
+  return _impl_.cid_.Release();
+}
+inline void basicRejectRequest::set_allocated_cid(std::string* cid) {
+  if (cid != nullptr) {
+    
+  } else {
+    
+  }
+  _impl_.cid_.SetAllocated(cid, GetArenaForAllocation());
+#ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (_impl_.cid_.IsDefault()) {
+    _impl_.cid_.Set("", GetArenaForAllocation());
+  }
+#endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  // @@protoc_insertion_point(field_set_allocated:MQ.basicRejectRequest.cid)
+}
+
+// string queue_name = 3;
+inline void basicRejectRequest::clear_queue_name() {
+  _impl_.queue_name_.ClearToEmpty();
+}
+inline const std::string& basicRejectRequest::queue_name() const {
+  // @@protoc_insertion_point(field_get:MQ.basicRejectRequest.queue_name)
+  return _internal_queue_name();
+}
+template <typename ArgT0, typename... ArgT>
+inline PROTOBUF_ALWAYS_INLINE
+void basicRejectRequest::set_queue_name(ArgT0&& arg0, ArgT... args) {
+ 
+ _impl_.queue_name_.Set(static_cast<ArgT0 &&>(arg0), args..., GetArenaForAllocation());
+  // @@protoc_insertion_point(field_set:MQ.basicRejectRequest.queue_name)
+}
+inline std::string* basicRejectRequest::mutable_queue_name() {
+  std::string* _s = _internal_mutable_queue_name();
+  // @@protoc_insertion_point(field_mutable:MQ.basicRejectRequest.queue_name)
+  return _s;
+}
+inline const std::string& basicRejectRequest::_internal_queue_name() const {
+  return _impl_.queue_name_.Get();
+}
+inline void basicRejectRequest::_internal_set_queue_name(const std::string& value) {
+  
+  _impl_.queue_name_.Set(value, GetArenaForAllocation());
+}
+inline std::string* basicRejectRequest::_internal_mutable_queue_name() {
+  
+  return _impl_.queue_name_.Mutable(GetArenaForAllocation());
+}
+inline std::string* basicRejectRequest::release_queue_name() {
+  // @@protoc_insertion_point(field_release:MQ.basicRejectRequest.queue_name)
+  return _impl_.queue_name_.Release();
+}
+inline void basicRejectRequest::set_allocated_queue_name(std::string* queue_name) {
+  if (queue_name != nullptr) {
+    
+  } else {
+    
+  }
+  _impl_.queue_name_.SetAllocated(queue_name, GetArenaForAllocation());
+#ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (_impl_.queue_name_.IsDefault()) {
+    _impl_.queue_name_.Set("", GetArenaForAllocation());
+  }
+#endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  // @@protoc_insertion_point(field_set_allocated:MQ.basicRejectRequest.queue_name)
+}
+
+// string message_id = 4;
+inline void basicRejectRequest::clear_message_id() {
+  _impl_.message_id_.ClearToEmpty();
+}
+inline const std::string& basicRejectRequest::message_id() const {
+  // @@protoc_insertion_point(field_get:MQ.basicRejectRequest.message_id)
+  return _internal_message_id();
+}
+template <typename ArgT0, typename... ArgT>
+inline PROTOBUF_ALWAYS_INLINE
+void basicRejectRequest::set_message_id(ArgT0&& arg0, ArgT... args) {
+ 
+ _impl_.message_id_.Set(static_cast<ArgT0 &&>(arg0), args..., GetArenaForAllocation());
+  // @@protoc_insertion_point(field_set:MQ.basicRejectRequest.message_id)
+}
+inline std::string* basicRejectRequest::mutable_message_id() {
+  std::string* _s = _internal_mutable_message_id();
+  // @@protoc_insertion_point(field_mutable:MQ.basicRejectRequest.message_id)
+  return _s;
+}
+inline const std::string& basicRejectRequest::_internal_message_id() const {
+  return _impl_.message_id_.Get();
+}
+inline void basicRejectRequest::_internal_set_message_id(const std::string& value) {
+  
+  _impl_.message_id_.Set(value, GetArenaForAllocation());
+}
+inline std::string* basicRejectRequest::_internal_mutable_message_id() {
+  
+  return _impl_.message_id_.Mutable(GetArenaForAllocation());
+}
+inline std::string* basicRejectRequest::release_message_id() {
+  // @@protoc_insertion_point(field_release:MQ.basicRejectRequest.message_id)
+  return _impl_.message_id_.Release();
+}
+inline void basicRejectRequest::set_allocated_message_id(std::string* message_id) {
+  if (message_id != nullptr) {
+    
+  } else {
+    
+  }
+  _impl_.message_id_.SetAllocated(message_id, GetArenaForAllocation());
+#ifdef PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  if (_impl_.message_id_.IsDefault()) {
+    _impl_.message_id_.Set("", GetArenaForAllocation());
+  }
+#endif // PROTOBUF_FORCE_COPY_DEFAULT_STRING
+  // @@protoc_insertion_point(field_set_allocated:MQ.basicRejectRequest.message_id)
+}
+
+// uint64 delivery_tag = 5;
+inline void basicRejectRequest::clear_delivery_tag() {
+  _impl_.delivery_tag_ = uint64_t{0u};
+}
+inline uint64_t basicRejectRequest::_internal_delivery_tag() const {
+  return _impl_.delivery_tag_;
+}
+inline uint64_t basicRejectRequest::delivery_tag() const {
+  // @@protoc_insertion_point(field_get:MQ.basicRejectRequest.delivery_tag)
+  return _internal_delivery_tag();
+}
+inline void basicRejectRequest::_internal_set_delivery_tag(uint64_t value) {
+  
+  _impl_.delivery_tag_ = value;
+}
+inline void basicRejectRequest::set_delivery_tag(uint64_t value) {
+  _internal_set_delivery_tag(value);
+  // @@protoc_insertion_point(field_set:MQ.basicRejectRequest.delivery_tag)
+}
+
+// bool requeue = 6;
+inline void basicRejectRequest::clear_requeue() {
+  _impl_.requeue_ = false;
+}
+inline bool basicRejectRequest::_internal_requeue() const {
+  return _impl_.requeue_;
+}
+inline bool basicRejectRequest::requeue() const {
+  // @@protoc_insertion_point(field_get:MQ.basicRejectRequest.requeue)
+  return _internal_requeue();
+}
+inline void basicRejectRequest::_internal_set_requeue(bool value) {
+  
+  _impl_.requeue_ = value;
+}
+inline void basicRejectRequest::set_requeue(bool value) {
+  _internal_set_requeue(value);
+  // @@protoc_insertion_point(field_set:MQ.basicRejectRequest.requeue)
 }
 
 // -------------------------------------------------------------------
@@ -6442,6 +6999,106 @@ inline void QueueStats::set_max_body_bytes(uint64_t value) {
   // @@protoc_insertion_point(field_set:MQ.QueueStats.max_body_bytes)
 }
 
+// uint64 dead_ready = 8;
+inline void QueueStats::clear_dead_ready() {
+  _impl_.dead_ready_ = uint64_t{0u};
+}
+inline uint64_t QueueStats::_internal_dead_ready() const {
+  return _impl_.dead_ready_;
+}
+inline uint64_t QueueStats::dead_ready() const {
+  // @@protoc_insertion_point(field_get:MQ.QueueStats.dead_ready)
+  return _internal_dead_ready();
+}
+inline void QueueStats::_internal_set_dead_ready(uint64_t value) {
+  
+  _impl_.dead_ready_ = value;
+}
+inline void QueueStats::set_dead_ready(uint64_t value) {
+  _internal_set_dead_ready(value);
+  // @@protoc_insertion_point(field_set:MQ.QueueStats.dead_ready)
+}
+
+// uint64 dead_unacked = 9;
+inline void QueueStats::clear_dead_unacked() {
+  _impl_.dead_unacked_ = uint64_t{0u};
+}
+inline uint64_t QueueStats::_internal_dead_unacked() const {
+  return _impl_.dead_unacked_;
+}
+inline uint64_t QueueStats::dead_unacked() const {
+  // @@protoc_insertion_point(field_get:MQ.QueueStats.dead_unacked)
+  return _internal_dead_unacked();
+}
+inline void QueueStats::_internal_set_dead_unacked(uint64_t value) {
+  
+  _impl_.dead_unacked_ = value;
+}
+inline void QueueStats::set_dead_unacked(uint64_t value) {
+  _internal_set_dead_unacked(value);
+  // @@protoc_insertion_point(field_set:MQ.QueueStats.dead_unacked)
+}
+
+// uint64 dead_lettered = 10;
+inline void QueueStats::clear_dead_lettered() {
+  _impl_.dead_lettered_ = uint64_t{0u};
+}
+inline uint64_t QueueStats::_internal_dead_lettered() const {
+  return _impl_.dead_lettered_;
+}
+inline uint64_t QueueStats::dead_lettered() const {
+  // @@protoc_insertion_point(field_get:MQ.QueueStats.dead_lettered)
+  return _internal_dead_lettered();
+}
+inline void QueueStats::_internal_set_dead_lettered(uint64_t value) {
+  
+  _impl_.dead_lettered_ = value;
+}
+inline void QueueStats::set_dead_lettered(uint64_t value) {
+  _internal_set_dead_lettered(value);
+  // @@protoc_insertion_point(field_set:MQ.QueueStats.dead_lettered)
+}
+
+// uint32 max_attempts = 11;
+inline void QueueStats::clear_max_attempts() {
+  _impl_.max_attempts_ = 0u;
+}
+inline uint32_t QueueStats::_internal_max_attempts() const {
+  return _impl_.max_attempts_;
+}
+inline uint32_t QueueStats::max_attempts() const {
+  // @@protoc_insertion_point(field_get:MQ.QueueStats.max_attempts)
+  return _internal_max_attempts();
+}
+inline void QueueStats::_internal_set_max_attempts(uint32_t value) {
+  
+  _impl_.max_attempts_ = value;
+}
+inline void QueueStats::set_max_attempts(uint32_t value) {
+  _internal_set_max_attempts(value);
+  // @@protoc_insertion_point(field_set:MQ.QueueStats.max_attempts)
+}
+
+// uint64 retry_pending = 12;
+inline void QueueStats::clear_retry_pending() {
+  _impl_.retry_pending_ = uint64_t{0u};
+}
+inline uint64_t QueueStats::_internal_retry_pending() const {
+  return _impl_.retry_pending_;
+}
+inline uint64_t QueueStats::retry_pending() const {
+  // @@protoc_insertion_point(field_get:MQ.QueueStats.retry_pending)
+  return _internal_retry_pending();
+}
+inline void QueueStats::_internal_set_retry_pending(uint64_t value) {
+  
+  _impl_.retry_pending_ = value;
+}
+inline void QueueStats::set_retry_pending(uint64_t value) {
+  _internal_set_retry_pending(value);
+  // @@protoc_insertion_point(field_set:MQ.QueueStats.retry_pending)
+}
+
 // -------------------------------------------------------------------
 
 // basicCommonResponse
@@ -6679,6 +7336,8 @@ inline void basicCommonResponse::set_allocated_stats(::MQ::QueueStats* stats) {
 #ifdef __GNUC__
   #pragma GCC diagnostic pop
 #endif  // __GNUC__
+// -------------------------------------------------------------------
+
 // -------------------------------------------------------------------
 
 // -------------------------------------------------------------------

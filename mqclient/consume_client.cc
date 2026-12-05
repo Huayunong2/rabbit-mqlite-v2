@@ -2,11 +2,25 @@
 
 int main(int argc, char *argv[])
 {
-    const std::string queue = argc == 2 ? argv[1] : "example_queue";
-    if (argc > 2)
+    std::string queue = "example_queue";
+    bool dead = false, ack_dead = false, named = false;
+    for (int i = 1; i < argc; ++i)
     {
-        std::cerr << "用法: " << argv[0] << " [队列名]\n";
-        return 1;
+        const std::string value = argv[i];
+        if (value == "--dead")
+            dead = true;
+        else if (value == "--ack-dead")
+            dead = ack_dead = true;
+        else if (!named && !value.empty() && value.front() != '-')
+        {
+            queue = value;
+            named = true;
+        }
+        else
+        {
+            std::cerr << "用法: " << argv[0] << " [队列名] [--dead | --ack-dead]\n";
+            return 2;
+        }
     }
 
     try
@@ -17,15 +31,24 @@ int main(int argc, char *argv[])
         if (!channel)
             throw std::runtime_error("打开信道失败");
         std::weak_ptr<MQ::Channel> weak = channel;
-        if (!channel->basicConsume(MQ::UUIDHelper::uuid(), queue, false,
-                [weak](const std::string &, const MQ::BasicProperties *props, const std::string &body) {
-                    std::cout << body << std::endl;
-                    if (auto ch = weak.lock())
-                        if (!ch->basicAck(*props))
-                            std::cerr << "确认失败: " << props->id() << '\n';
-                }))
+        auto callback = [weak, dead, ack_dead](const std::string &, const MQ::BasicProperties *props,
+                                              const std::string &body) {
+            if (dead)
+                std::cout << "id=" << props->id() << " failures=" << props->failed_deliveries()
+                          << " reason=" << MQ::DeadReason_Name(props->dead_reason()) << ' ';
+            std::cout << body << std::endl;
+            if (std::cout && (!dead || ack_dead))
+                if (auto ch = weak.lock())
+                    if (!ch->basicAck(*props))
+                        std::cerr << "确认失败: " << props->id() << '\n';
+        };
+        const auto tag = MQ::UUIDHelper::uuid();
+        const bool subscribed = dead ? channel->consumeDeadLetters(tag, queue, callback)
+                                     : channel->basicConsume(tag, queue, false, callback);
+        if (!subscribed)
             throw std::runtime_error("订阅失败，请先声明队列");
-        std::cout << "正在消费 " << queue << "，按回车退出。\n";
+        std::cout << "正在查看 " << queue << (dead ? " 的死信" : " 的消息")
+                  << (dead && !ack_dead ? "（不自动确认）" : "") << "，按回车退出。\n";
         std::string line;
         std::getline(std::cin, line);
         conn.closeChannel(channel);

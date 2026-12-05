@@ -175,6 +175,27 @@ namespace MQ
             return responseCode(response(req));
         }
 
+        ResultCode rejectStatus(const BasicProperties &delivery, bool requeue = true)
+        {
+            auto consumer = currentConsumer();
+            if (!consumer || consumer->auto_ack)
+                return RESULT_INVALID;
+            basicRejectRequest req;
+            req.set_rid(UUIDHelper::uuid());
+            req.set_cid(_cid);
+            req.set_queue_name(consumer->qname);
+            req.set_message_id(delivery.id());
+            req.set_delivery_tag(delivery.delivery_tag());
+            req.set_requeue(requeue);
+            return responseCode(response(req));
+        }
+
+        bool consumeDeadLetters(const std::string &tag, const std::string &queue,
+                                const ConsumerCallback &cb)
+        {
+            return basicConsume(tag, queue, false, cb, true);
+        }
+
         bool queueStats(const std::string &name, QueueStats &stats)
         {
             queueStatsRequest req;
@@ -207,7 +228,7 @@ namespace MQ
         }
 
         bool basicConsume(const std::string &consumer_tag, const std::string &queue_name,
-                          bool auto_ack, const ConsumerCallback &cb)
+                          bool auto_ack, const ConsumerCallback &cb, bool dead = false)
         {
             std::lock_guard<std::mutex> operation(_subscription_mutex);
             {
@@ -223,6 +244,7 @@ namespace MQ
             req.set_queue_name(queue_name);
             req.set_consumer_tag(consumer_tag);
             req.set_auto_ack(auto_ack);
+            req.set_dead_letter(dead);
             if (request(req))
                 return true;
             std::lock_guard<std::mutex> lock(_mutex);

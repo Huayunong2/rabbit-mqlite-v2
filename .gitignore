@@ -82,3 +82,4 @@ storage_benchmark_test_redis
 /tests/integration
 /data/
 /mqclient/mq_stats
+/tests/storage

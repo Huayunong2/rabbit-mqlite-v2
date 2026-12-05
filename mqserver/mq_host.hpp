@@ -198,7 +198,7 @@ namespace MQ
         void stopDisk() { _mmp->stopDisk(); }
 
         template <class Callback>
-        void tick(Callback cb) { _mmp->tick(std::move(cb)); }
+        void tick(muduo::net::EventLoop *loop, Callback cb) { _mmp->tick(loop, std::move(cb)); }
 
         void clear()
         {

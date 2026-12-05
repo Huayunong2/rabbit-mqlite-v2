@@ -24,14 +24,15 @@ struct Inbox
     std::vector<Item> items;
 
     bool attach(const Channel::ptr &ch, const std::string &queue, const std::string &tag,
-                const std::shared_ptr<Inbox> &self)
+                const std::shared_ptr<Inbox> &self, bool dead = false)
     {
-        return ch->basicConsume(tag, queue, false,
-            [self](const std::string &, const BasicProperties *properties, const std::string &body) {
+        auto callback = [self](const std::string &, const BasicProperties *properties, const std::string &body) {
                 std::lock_guard<std::mutex> lock(self->mutex);
                 self->items.push_back({properties->id(), body, *properties});
                 self->changed.notify_all();
-            });
+            };
+        return dead ? ch->consumeDeadLetters(tag, queue, callback)
+                    : ch->basicConsume(tag, queue, false, callback);
     }
 
     std::vector<Item> wait(size_t count)
@@ -255,6 +256,135 @@ void diskIsolation(int port, const AsyncWorker::ptr &worker, const std::string &
     check(durable->basicAck(delivery), "恢复后可重试原确认");
 }
 
+void setupDead(const Channel::ptr &ch, const std::string &name, bool durable,
+               const char *timeout = "3000")
+{
+    google::protobuf::Map<std::string, std::string> args;
+    check(ch->declareExchange(name, DIRECT, durable, false, args), "声明死信测试交换机");
+    args["max_attempts"] = "2";
+    args["max_messages"] = "1";
+    args["ack_timeout_ms"] = timeout;
+    check(ch->declareQueue(name, durable, false, false, args), "创建带重试上限的队列");
+    check(ch->queueBind(name, name, "rk"), "绑定死信测试队列");
+}
+
+void deadLetter(int port, const AsyncWorker::ptr &worker)
+{
+    Connection conn("127.0.0.1", port, worker);
+    auto admin = open(conn);
+    auto source = open(conn);
+    auto drain = open(conn);
+    setupDead(admin, "poison", false, "500");
+    auto live = std::make_shared<Inbox>();
+    auto dead = std::make_shared<Inbox>();
+    check(live->attach(source, "poison", "source", live), "订阅普通视图");
+    check(dead->attach(drain, "poison", "dead", dead, true), "订阅死信视图");
+    check(send(admin, "poison", "bad", "original") == RESULT_OK, "发布坏消息");
+    const auto first = live->wait(1).front().properties;
+    check(source->rejectStatus(first) == RESULT_OK, "第一次拒绝后重试");
+    const auto second = live->wait(2).back().properties;
+    check(second.delivery_tag() != first.delivery_tag() && second.failed_deliveries() == 1,
+          "重投保留 ID 并更新失败次数和投递编号");
+    check(source->rejectStatus(first) == RESULT_STALE_ACK, "拒绝过期的投递编号");
+    const auto failed = dead->wait(1).front();
+    check(failed.id == first.id() && failed.body == "original" &&
+          failed.properties.failed_deliveries() == 2 && failed.properties.dead_reason() == DEAD_TIMEOUT,
+          "达上限后从死信视图收到同一正文");
+    QueueStats stats;
+    check(admin->queueStats("poison", stats) && stats.dead_unacked() == 1 &&
+          stats.unacked() == 0 && stats.dead_lettered() == 1 && stats.max_attempts() == 2,
+          "死信状态可查看");
+    check(send(admin, "poison", "blocked", "x") == RESULT_QUEUE_FULL,
+          "死信未处理仍计入限额");
+    check(drain->rejectStatus(failed.properties) == RESULT_INVALID, "不能把死信重新拒绝回普通队列");
+    check(drain->basicAck(failed.properties), "确认死信释放额度");
+    check(live->remainsAt(2), "达到上限后不在普通视图再次收到");
+
+    check(send(admin, "poison", "direct", "bad") == RESULT_OK, "发布直接拒绝消息");
+    const auto direct = live->wait(3).back().properties;
+    check(source->rejectStatus(direct, false) == RESULT_OK, "无需重试时直接死信");
+    const auto letter = dead->wait(2).back().properties;
+    check(letter.id() == "direct" && letter.dead_reason() == DEAD_REJECTED &&
+          letter.failed_deliveries() == 1, "直接死信包含失败原因和次数");
+    check(drain->basicAck(letter), "确认直接死信");
+    check(admin->queueStats("poison", stats) && stats.body_bytes() == 0 && stats.dead_unacked() == 0,
+          "所有消息完成后额度归零");
+}
+
+void deadRestart(int port, const AsyncWorker::ptr &worker, const std::string &phase, const std::string &dir)
+{
+    Connection admin_conn("127.0.0.1", port, worker);
+    auto admin = open(admin_conn);
+    if (phase == "dead_write")
+    {
+        setupDead(admin, "durable_dead", true);
+        setupDead(admin, "durable_retry", true);
+        check(send(admin, "durable_dead", "must_survive", "disk-body", DURABLE) == RESULT_OK, "发布持久化死信样本");
+        auto normal = open(admin_conn);
+        auto live = std::make_shared<Inbox>();
+        check(live->attach(normal, "durable_dead", "writer", live), "订阅持久化普通视图");
+        auto delivery = live->wait(1).front().properties;
+        const auto file = dir + "/durable_dead.mqd";
+        const auto before = std::ifstream(file, std::ios::binary | std::ios::ate).tellg();
+        std::ofstream(dir + "/fail-fdatasync").put('1');
+        const auto failed = normal->rejectStatus(delivery, false);
+        const auto after = std::ifstream(file, std::ios::binary | std::ios::ate).tellg();
+        check(before > 0 && before == after, "同步失败时回滚追加记录");
+        QueueStats stats;
+        check(failed == RESULT_STORAGE_ERROR && admin->queueStats("durable_dead", stats) &&
+              stats.unacked() == 1 && stats.dead_ready() == 0 && stats.body_bytes() == 9,
+              "死信写入失败不丢弃原消息或释放容量");
+        check(normal->rejectStatus(delivery, false) == RESULT_OK, "恢复后可用原编号重试");
+
+        Connection dropping("127.0.0.1", port, worker);
+        auto consumer = open(dropping);
+        auto inbox = std::make_shared<Inbox>();
+        check(inbox->attach(consumer, "durable_retry", "drop", inbox), "订阅重试样本");
+        check(send(admin, "durable_retry", "retry_count", "again", DURABLE) == RESULT_OK, "发布重试样本");
+        inbox->wait(1);
+        dropping.disconnect();
+        for (int i = 0; i < 150; ++i)
+        {
+            if (admin->queueStats("durable_retry", stats) && stats.ready() == 1)
+                return;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        throw std::runtime_error("等待持久化重试落盘");
+    }
+
+    auto dl = open(admin_conn);
+    auto dead = std::make_shared<Inbox>();
+    check(dead->attach(dl, "durable_dead", "reader", dead, true), "重启后可订阅原死信视图");
+    if (phase == "dead_read")
+    {
+        auto saved = dead->wait(1).front();
+        check(saved.id == "must_survive" && saved.body == "disk-body" &&
+              saved.properties.dead_reason() == DEAD_REJECTED, "死信状态和正文重启后恢复");
+        check(dl->basicAck(saved.properties), "确认恢复的死信");
+
+        auto live = std::make_shared<Inbox>();
+        auto consumer = open(admin_conn);
+        auto retry_dead = std::make_shared<Inbox>();
+        auto dl_retry = open(admin_conn);
+        check(live->attach(consumer, "durable_retry", "resume", live), "恢复已重试的消息");
+        check(retry_dead->attach(dl_retry, "durable_retry", "terminal", retry_dead, true), "订阅重试队列死信");
+        const auto item = live->wait(1).front().properties;
+        check(item.failed_deliveries() == 1, "失败次数跨进程重启保留");
+        check(consumer->rejectStatus(item) == RESULT_OK, "达到上限转死信");
+        const auto terminal = retry_dead->wait(1).front().properties;
+        check(terminal.failed_deliveries() == 2 && terminal.id() == item.id() &&
+              terminal.dead_reason() == DEAD_REJECTED, "达到上限后的持久化死信");
+        check(dl_retry->basicAck(terminal), "确认第二条持久化死信");
+    }
+    else
+    {
+        QueueStats stats;
+        check(dead->remainsAt(0), "再次重启不恢复已确认的死信");
+        check(admin->queueStats("durable_retry", stats) && stats.dead_ready() == 0 &&
+              stats.ready() == 0 && stats.body_bytes() == 0, "重试队列也不恢复已确认死信");
+    }
+}
+
 void restart(int port, const AsyncWorker::ptr &worker, const std::string &phase)
 {
     Connection conn("127.0.0.1", port, worker);
@@ -301,6 +431,10 @@ int main(int argc, char **argv)
             limits(port, worker);
         else if (phase == "disk")
             diskIsolation(port, worker, argv[3]);
+        else if (phase == "dead")
+            deadLetter(port, worker);
+        else if (phase.find("dead_") == 0)
+            deadRestart(port, worker, phase, argv[3]);
         else
             restart(port, worker, phase);
         std::cout << "PASS " << phase << '\n';

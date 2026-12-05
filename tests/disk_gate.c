@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -12,6 +13,12 @@ int fdatasync(int fd)
     sync_fn real_sync = (sync_fn)dlsym(RTLD_NEXT, "fdatasync");
     if (!real_sync)
         return -1;
+    const char *fail = getenv("MQ_TEST_FAIL_SYNC_ONCE");
+    if (fail && unlink(fail) == 0)
+    {
+        errno = EIO;
+        return -1;
+    }
     const char *gate = getenv("MQ_TEST_DISK_GATE");
     if (gate && access(gate, F_OK) == 0)
     {

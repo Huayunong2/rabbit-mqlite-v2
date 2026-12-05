@@ -121,11 +121,20 @@ namespace MQ
                             channel->queueStats(msg);
                 });
 
+            _dispatcher.registerMessageCallback<MQ::basicRejectRequest>(
+                [this](const muduo::net::TcpConnectionPtr &conn, const std::shared_ptr<basicRejectRequest> &msg,
+                       muduo::Timestamp) {
+                    auto connection = _connection_manager->getConnection(conn);
+                    if (connection)
+                        if (auto channel = connection->getChannel(msg->cid()))
+                            channel->basicReject(msg);
+                });
+
             auto loop = &_baseloop;
             _baseloop.runEvery(0.05, [loop, host = _virtual_host, consumers = _consumer_manager] {
-                host->tick([&](const std::string &name) {
-                    if (!consumers->empty(name))
-                        Channel::schedule(loop, host, consumers, name);
+                host->tick(loop, [&](const std::string &name, bool dead) {
+                    if (!consumers->empty(name, dead))
+                        Channel::schedule(loop, host, consumers, name, dead);
                 });
             });
             _server.setMessageCallback(std::bind(&ProtobufCodec::onMessage, _codec.get(),

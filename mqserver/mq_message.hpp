@@ -95,7 +95,14 @@ namespace MQ
             return file.fd >= 0 && write(file.fd, body.data(), body.size(), msg->offset()) && sync(file.fd);
         }
 
-        bool load(std::list<MessagePtr> &result, size_t &total) const
+        struct Record
+        {
+            MessagePtr raw; // 保留磁盘原始长度和内容，用来写 ACK 标记。
+            uint32_t failures;
+            DeadReason reason;
+        };
+
+        bool load(std::list<Record> &result, size_t &total, bool repair_tail = false) const
         {
             File file(::open(_datafile.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
             struct stat info {};
@@ -103,30 +110,60 @@ namespace MQ
                 return false;
             const auto size = static_cast<std::uint64_t>(info.st_size);
             std::uint64_t offset = 0;
-            // 保留原有格式：本机 size_t 长度 + Protobuf 消息体。
+            std::unordered_map<std::string, Record *> by_id;
+            // 记录仍是本机 size_t 长度 + Protobuf。r 记录只推进状态，不覆盖正文。
             while (offset < size)
             {
+                const auto start = offset;
                 size_t length = 0;
-                if (size - offset < sizeof(length) ||
-                    !read(file.fd, reinterpret_cast<char *>(&length), sizeof(length), offset))
+                if (size - offset < sizeof(length))
+                    return repair_tail && trimTail(start);
+                if (!read(file.fd, reinterpret_cast<char *>(&length), sizeof(length), offset))
                     return false;
                 offset += sizeof(length);
-                if (length == 0 || length > kMaxRecord || length > size - offset ||
-                    offset + length > UINT32_MAX)
+                if (length == 0 || length > kMaxRecord || offset + length > UINT32_MAX)
                     return false;
+                if (length > size - offset)
+                    return repair_tail && trimTail(start);
                 std::string body(length, '\0');
                 if (!read(file.fd, &body[0], length, offset))
                     return false;
                 auto msg = std::make_shared<Message>();
-                if (!msg->mutable_payload()->ParseFromString(body) ||
-                    (msg->payload().valid() != "0" && msg->payload().valid() != "1"))
+                if (!msg->mutable_payload()->ParseFromString(body))
                     return false;
                 msg->set_offset(offset);
                 msg->set_length(length);
                 offset += length;
                 ++total;
-                if (msg->payload().valid() == "1")
-                    result.push_back(std::move(msg));
+
+                const auto &payload = msg->payload();
+                const auto &flag = payload.valid();
+                if (flag == "0")
+                    continue;
+                const auto &props = payload.properties();
+                if (props.id().empty() || !DeadReason_IsValid(props.dead_reason()))
+                    return false;
+                if (flag == "r")
+                {
+                    auto it = by_id.find(props.id());
+                    if (it != by_id.end())
+                    {
+                        auto &state = *it->second;
+                        if (props.failed_deliveries() < state.failures)
+                            return false;
+                        state.failures = props.failed_deliveries();
+                        state.reason = props.dead_reason();
+                    }
+                    continue;
+                }
+                if ((flag != "1" && flag != "2") ||
+                    ((flag == "2") != (props.dead_reason() != DEAD_NONE)))
+                    return false;
+                if (!by_id.count(props.id()))
+                {
+                    result.push_back({msg, props.failed_deliveries(), props.dead_reason()});
+                    by_id.emplace(props.id(), &result.back());
+                }
             }
             return true;
         }
@@ -134,16 +171,23 @@ namespace MQ
         bool compact(std::list<MessagePtr> &result)
         {
             size_t total = 0;
-            if (!load(result, total))
+            std::list<Record> recovered;
+            if (!load(recovered, total))
                 return false;
             File file(::open(_tmpfile.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0640));
             if (file.fd < 0)
                 return false;
             std::uint64_t offset = 0;
-            for (const auto &msg : result)
+            for (const auto &record : recovered)
             {
+                auto msg = std::make_shared<Message>(*record.raw);
+                auto payload = msg->mutable_payload();
+                payload->set_valid(record.reason == DEAD_NONE ? "1" : "2");
+                payload->mutable_properties()->set_failed_deliveries(record.failures);
+                payload->mutable_properties()->set_dead_reason(record.reason);
                 if (!append(file.fd, offset, msg))
                     return false;
+                result.push_back(std::move(msg));
             }
             // 直接替换，不先删除原文件；整理失败时沿用原偏移。
             return sync(file.fd) && ::rename(_tmpfile.c_str(), _datafile.c_str()) == 0;
@@ -151,6 +195,16 @@ namespace MQ
 
     private:
         static constexpr size_t kMaxRecord = 64 * 1024 * 1024;
+
+        bool trimTail(std::uint64_t end) const
+        {
+            // 只截掉上一条完整记录之后的不完整尾帧，不跳过中间的坏记录。
+            File file(::open(_datafile.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW));
+            if (file.fd < 0 || ::ftruncate(file.fd, end) != 0 || !sync(file.fd))
+                return false;
+            ILOG("截掉队列文件的不完整尾帧: %s", _datafile.c_str());
+            return true;
+        }
 
         static bool sync(int fd)
         {
@@ -214,6 +268,7 @@ namespace MQ
         size_t messages = 16384;
         size_t bytes = 64 * 1024 * 1024;
         unsigned ack_timeout_ms = 30000;
+        unsigned max_attempts = 5;
 
         static bool parse(const google::protobuf::Map<std::string, std::string> &args, QueueLimits &out)
         {
@@ -235,12 +290,14 @@ namespace MQ
                 value = n;
                 return true;
             };
-            size_t timeout = out.ack_timeout_ms;
+            size_t timeout = out.ack_timeout_ms, attempts = out.max_attempts;
             if (!number("max_messages", 1, 1000000, out.messages) ||
                 !number("max_bytes", 1, 1024 * 1024 * 1024, out.bytes) ||
-                !number("ack_timeout_ms", 50, 3600000, timeout))
+                !number("ack_timeout_ms", 50, 3600000, timeout) ||
+                !number("max_attempts", 1, 100, attempts))
                 return false;
             out.ack_timeout_ms = static_cast<unsigned>(timeout);
+            out.max_attempts = static_cast<unsigned>(attempts);
             return true;
         }
     };
@@ -278,6 +335,24 @@ namespace MQ
                 return true;
             }
 
+            bool recordFailure(const std::string &id, uint32_t count, DeadReason reason)
+            {
+                if (!healthy || !records.count(id))
+                    return false;
+                auto marker = std::make_shared<Message>();
+                auto payload = marker->mutable_payload();
+                payload->set_valid("r");
+                auto props = payload->mutable_properties();
+                props->set_id(id);
+                props->set_failed_deliveries(count);
+                props->set_dead_reason(reason);
+                // 先同步状态记录；写失败不改正文，也不释放来源队列的额度。
+                if (!file.insert({marker}))
+                    return false;
+                ++total;
+                return true;
+            }
+
             bool ack(const std::string &id)
             {
                 auto it = records.find(id);
@@ -307,6 +382,7 @@ namespace MQ
             QueueClock::time_point deadline;
             bool acking = false;
             bool cancelled = false;
+            DeadReason deferred = DEAD_NONE;
         };
 
     public:
@@ -318,8 +394,8 @@ namespace MQ
             : _limits(limits), _disk_executor(disk), _disk(dir, name)
         {
             // 恢复发生在接入请求之前。磁盘线程接管后，文件偏移不再跨线程共享。
-            std::list<MessagePtr> recovered;
-            _disk.healthy = _disk.file.load(recovered, _disk.total);
+            std::list<MessageMapper::Record> recovered;
+            _disk.healthy = _disk.file.load(recovered, _disk.total, true);
             if (!_disk.healthy)
             {
                 ELOG("队列 %s 的消息文件读取失败", name.c_str());
@@ -327,15 +403,16 @@ namespace MQ
             }
             for (auto &record : recovered)
             {
-                const auto &id = record->payload().properties().id();
-                if (_active.insert(id).second)
-                {
-                    _disk.records.emplace(id, record);
-                    auto message = std::make_shared<Message>();
-                    *message->mutable_payload() = record->payload();
-                    _bytes += message->payload().body().size();
-                    _ready.push_back(std::move(message));
-                }
+                const auto &id = record.raw->payload().properties().id();
+                _active.insert(id);
+                _disk.records.emplace(id, record.raw);
+                auto message = std::make_shared<Message>();
+                auto payload = message->mutable_payload();
+                *payload = record.raw->payload();
+                payload->mutable_properties()->set_failed_deliveries(record.failures);
+                payload->mutable_properties()->set_dead_reason(record.reason);
+                _bytes += payload->body().size();
+                readyList(record.reason != DEAD_NONE).push_back(std::move(message));
             }
         }
 
@@ -379,27 +456,26 @@ namespace MQ
 
         Delivery take(const Consumer::ptr &consumer)
         {
-            if (_ready.empty())
+            auto &queue = readyList(consumer->dead_letter);
+            if (queue.empty())
                 return {};
-            auto msg = _ready.front();
-            // 进程内不重复，删队列重建也不能让旧 ACK 撞上新投递。
+            auto msg = queue.front();
             static std::atomic<uint64_t> next_tag{1};
-            const uint64_t tag = next_tag.fetch_add(1, std::memory_order_relaxed);
+            const auto tag = next_tag.fetch_add(1, std::memory_order_relaxed);
             const auto &id = msg->payload().properties().id();
-            _pending.emplace(id, Pending{msg, consumer, tag,
-                QueueClock::now() + std::chrono::milliseconds(_limits.ack_timeout_ms)});
-            _leases.emplace(tag, id);
+            auto it = _pending.emplace(id, Pending{msg, consumer, tag,
+                QueueClock::now() + std::chrono::milliseconds(_limits.ack_timeout_ms)}).first;
+            addLease(it);
             ++consumer->pending;
-            _ready.pop_front();
+            queue.pop_front();
             return {msg, tag};
         }
 
         void ack(muduo::net::EventLoop *loop, const std::string &id,
                  const Consumer::ptr &consumer, uint64_t tag, ResultCallback done)
         {
-            auto it = _pending.find(id);
-            if (it == _pending.end() || it->second.consumer != consumer || !tag ||
-                it->second.tag != tag || it->second.acking || it->second.deadline <= QueueClock::now())
+            auto it = findDelivery(id, consumer, tag);
+            if (it == _pending.end())
                 return done(RESULT_STALE_ACK);
 
             if (it->second.message->payload().properties().delivery_mode() != DURABLE)
@@ -415,71 +491,179 @@ namespace MQ
                     auto entry = self->_pending.find(id);
                     if (ok)
                         self->finishAck(entry);
-                    else if (entry->second.cancelled || entry->second.consumer->auto_ack)
-                        self->retry(entry);
                     else
-                    {
-                        entry->second.acking = false;
-                        self->_leases.emplace(entry->second.tag, id);
-                    }
+                        self->resume(entry, DEAD_NONE);
                     done(ok ? RESULT_OK : RESULT_STORAGE_ERROR);
                 });
             }))
                 return done(RESULT_STORAGE_BUSY);
-            it->second.acking = true;
-            _leases.erase(tag);
-            ++_disk_jobs;
+            startDisk(it);
         }
 
-        bool expire(QueueClock::time_point now)
+        void reject(muduo::net::EventLoop *loop, const std::string &id,
+                    const Consumer::ptr &consumer, uint64_t tag, bool requeue, ResultCallback done)
         {
-            std::vector<Pending> expired;
-            while (!_leases.empty())
+            if (consumer->dead_letter || consumer->auto_ack)
+                return done(RESULT_INVALID);
+            auto it = findDelivery(id, consumer, tag);
+            if (it == _pending.end())
+                return done(RESULT_STALE_ACK);
+            recordFailure(loop, it, DEAD_REJECTED, !requeue, false, std::move(done));
+        }
+
+        void expire(muduo::net::EventLoop *loop, QueueClock::time_point now)
+        {
+            for (unsigned i = 0; i < 64 && !_leases.empty() && _leases.begin()->first.first <= now; ++i)
             {
                 auto it = _pending.find(_leases.begin()->second);
-                if (it->second.deadline > now)
-                    break;
-                expired.push_back(extract(it));
-            }
-            reinsert(expired);
-            return !expired.empty();
-        }
-
-        void requeue(const Consumer::ptr &consumer)
-        {
-            std::vector<Pending> released;
-            for (auto it = _pending.begin(); it != _pending.end();)
-            {
-                auto current = it++;
-                if (current->second.consumer != consumer)
-                    continue;
-                if (current->second.acking)
-                    current->second.cancelled = true;
+                if (it->second.consumer->dead_letter)
+                    returnDead(it);
                 else
-                    released.push_back(extract(current));
+                {
+                    const auto reason = it->second.deferred == DEAD_NONE ? DEAD_TIMEOUT : it->second.deferred;
+                    recordFailure(loop, it, reason, false, true, [](ResultCode) {});
+                }
             }
-            reinsert(released);
         }
 
-        size_t ready() const { return _ready.size(); }
+        void requeue(muduo::net::EventLoop *loop, const Consumer::ptr &consumer)
+        {
+            std::vector<std::pair<uint64_t, std::string>> ids;
+            for (auto &entry : _pending)
+            {
+                if (entry.second.consumer != consumer)
+                    continue;
+                entry.second.cancelled = true;
+                if (!entry.second.acking)
+                    ids.emplace_back(entry.second.tag, entry.first);
+            }
+            std::sort(ids.begin(), ids.end());
+            for (const auto &entry : ids)
+            {
+                auto it = _pending.find(entry.second);
+                if (consumer->dead_letter)
+                    returnDead(it);
+                else
+                    recordFailure(loop, it, DEAD_DISCONNECTED, false, true, [](ResultCode) {});
+            }
+        }
+
+        size_t ready(bool dead = false) const { return dead ? _dead.size() : _ready.size(); }
         bool busy() const { return _disk_jobs != 0; }
         void removeFile() { _disk.file.removeMsgFile(); } // 调用前已检查没有磁盘任务。
 
         QueueStats stats() const
         {
             QueueStats out;
+            size_t dead_unacked = 0, retry_pending = 0;
+            for (const auto &entry : _pending)
+            {
+                dead_unacked += entry.second.consumer->dead_letter;
+                retry_pending += entry.second.deferred != DEAD_NONE;
+            }
             out.set_ready(_ready.size());
-            out.set_unacked(_pending.size());
+            out.set_unacked(_pending.size() - dead_unacked);
             out.set_writing(_writing);
             out.set_body_bytes(_bytes);
             out.set_redeliveries(_redeliveries);
             out.set_max_messages(_limits.messages);
             out.set_max_body_bytes(_limits.bytes);
+            out.set_dead_ready(_dead.size());
+            out.set_dead_unacked(dead_unacked);
+            out.set_dead_lettered(_dead_lettered);
+            out.set_max_attempts(_limits.max_attempts);
+            out.set_retry_pending(retry_pending);
             return out;
         }
 
     private:
         using PendingMap = std::unordered_map<std::string, Pending>;
+        using LeaseKey = std::pair<QueueClock::time_point, uint64_t>;
+
+        std::list<MessagePtr> &readyList(bool dead) { return dead ? _dead : _ready; }
+
+        PendingMap::iterator findDelivery(const std::string &id, const Consumer::ptr &consumer, uint64_t tag)
+        {
+            auto it = _pending.find(id);
+            if (it == _pending.end() || it->second.consumer != consumer || !tag ||
+                it->second.tag != tag || it->second.acking || it->second.cancelled ||
+                it->second.deferred != DEAD_NONE || it->second.deadline <= QueueClock::now())
+                return _pending.end();
+            return it;
+        }
+
+        void addLease(PendingMap::iterator it)
+        {
+            _leases.emplace(LeaseKey{it->second.deadline, it->second.tag}, it->first);
+        }
+
+        void eraseLease(PendingMap::iterator it)
+        {
+            _leases.erase(LeaseKey{it->second.deadline, it->second.tag});
+        }
+
+        void startDisk(PendingMap::iterator it)
+        {
+            eraseLease(it);
+            it->second.acking = true;
+            ++_disk_jobs;
+        }
+
+        void resume(PendingMap::iterator it, DeadReason automatic)
+        {
+            eraseLease(it);
+            auto &pending = it->second;
+            pending.acking = false;
+            if (pending.cancelled)
+            {
+                if (pending.consumer->dead_letter)
+                    return returnDead(it);
+                automatic = DEAD_DISCONNECTED;
+            }
+            if (automatic != DEAD_NONE)
+            {
+                // 磁盘故障时留在原状态，暂缓再试；不能继续向业务投递该消息。
+                pending.deferred = automatic;
+                pending.deadline = QueueClock::now() + std::chrono::milliseconds(250);
+            }
+            addLease(it);
+        }
+
+        void recordFailure(muduo::net::EventLoop *loop, PendingMap::iterator it,
+                           DeadReason reason, bool force_dead, bool automatic, ResultCallback done)
+        {
+            const auto msg = it->second.message;
+            const auto count = msg->payload().properties().failed_deliveries() + 1;
+            const auto terminal = force_dead || count >= _limits.max_attempts ? reason : DEAD_NONE;
+            if (msg->payload().properties().delivery_mode() != DURABLE)
+            {
+                finishFailure(it, count, terminal);
+                return done(RESULT_OK);
+            }
+
+            const auto id = it->first;
+            if (automatic)
+                it->second.deferred = reason;
+            auto self = shared_from_this();
+            if (!_disk_executor.post([self, loop, id, count, terminal, reason, automatic, done] {
+                const bool ok = self->_disk.recordFailure(id, count, terminal);
+                loop->queueInLoop([self, id, count, terminal, reason, automatic, ok, done] {
+                    --self->_disk_jobs;
+                    auto entry = self->_pending.find(id);
+                    if (ok)
+                        self->finishFailure(entry, count, terminal);
+                    else
+                        self->resume(entry, automatic ? reason : DEAD_NONE);
+                    done(ok ? RESULT_OK : RESULT_STORAGE_ERROR);
+                });
+            }))
+            {
+                if (automatic)
+                    resume(it, reason);
+                return done(RESULT_STORAGE_BUSY);
+            }
+            startDisk(it);
+        }
 
         struct Write
         {
@@ -537,8 +721,8 @@ namespace MQ
 
         Pending extract(PendingMap::iterator it)
         {
+            eraseLease(it);
             auto item = std::move(it->second);
-            _leases.erase(item.tag);
             --item.consumer->pending;
             _pending.erase(it);
             return item;
@@ -550,32 +734,38 @@ namespace MQ
             release(item.message);
         }
 
-        void retry(PendingMap::iterator it)
+        void returnDead(PendingMap::iterator it)
         {
-            auto item = extract(it);
-            _ready.push_front(std::move(item.message));
-            ++_redeliveries;
+            _dead.push_back(extract(it).message);
         }
 
-        void reinsert(std::vector<Pending> &items)
+        void finishFailure(PendingMap::iterator it, uint32_t count, DeadReason terminal)
         {
-            std::sort(items.begin(), items.end(), [](const Pending &a, const Pending &b) {
-                return a.tag > b.tag;
-            });
-            for (auto &item : items)
-                _ready.push_front(std::move(item.message));
-            _redeliveries += items.size();
+            auto item = extract(it);
+            auto props = item.message->mutable_payload()->mutable_properties();
+            props->set_failed_deliveries(count);
+            props->set_dead_reason(terminal);
+            if (terminal == DEAD_NONE)
+            {
+                _ready.push_back(std::move(item.message));
+                ++_redeliveries;
+            }
+            else
+            {
+                _dead.push_back(std::move(item.message));
+                ++_dead_lettered;
+            }
         }
 
         QueueLimits _limits;
         DiskExecutor &_disk_executor;
         DiskState _disk;
-        std::list<MessagePtr> _ready;
+        std::list<MessagePtr> _ready, _dead;
         std::deque<Write> _staged;
         PendingMap _pending;
-        std::map<uint64_t, std::string> _leases; // 固定超时，按投递序号找到最早到期项。
+        std::map<LeaseKey, std::string> _leases;
         std::unordered_set<std::string> _active;
-        size_t _bytes = 0, _writing = 0, _disk_jobs = 0, _redeliveries = 0;
+        size_t _bytes = 0, _writing = 0, _disk_jobs = 0, _redeliveries = 0, _dead_lettered = 0;
     };
 
     class MessageManager
@@ -620,14 +810,16 @@ namespace MQ
         void stopDisk() { _disk.stop(); }
 
         template <class Callback>
-        void tick(Callback callback)
+        void tick(muduo::net::EventLoop *loop, Callback callback)
         {
             const auto now = QueueClock::now();
             for (const auto &entry : _queues)
             {
-                entry.second->expire(now);
+                entry.second->expire(loop, now);
                 if (entry.second->ready())
-                    callback(entry.first);
+                    callback(entry.first, false);
+                if (entry.second->ready(true))
+                    callback(entry.first, true);
             }
         }
 

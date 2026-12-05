@@ -161,8 +161,29 @@ namespace MQ
                     sendResult(conn, codec, rid, cid, code);
                     if (code == RESULT_OK && consumer->pending == Consumer::kPrefetch - 1)
                         if (auto queue = host->queue(name))
+                            if (queue->ready(consumer->dead_letter))
+                                schedule(loop, host, cmp, name, consumer->dead_letter);
+                });
+        }
+
+        void basicReject(const std::shared_ptr<basicRejectRequest> &req)
+        {
+            auto queue = _host->queue(req->queue_name());
+            if (!_consumer || _consumer->qname != req->queue_name() || !queue)
+                return sendResult(_conn, _codec, req->rid(), _cid, RESULT_STALE_ACK);
+            auto loop = _conn->getLoop();
+            queue->reject(loop, req->message_id(), _consumer, req->delivery_tag(), req->requeue(),
+                [loop, host = _host, cmp = _cmp, conn = _conn, codec = _codec,
+                 name = req->queue_name(), rid = req->rid(), cid = _cid](ResultCode code) {
+                    sendResult(conn, codec, rid, cid, code);
+                    if (code == RESULT_OK)
+                        if (auto queue = host->queue(name))
+                        {
                             if (queue->ready())
                                 schedule(loop, host, cmp, name);
+                            if (queue->ready(true))
+                                schedule(loop, host, cmp, name, true);
+                        }
                 });
         }
 
@@ -177,7 +198,8 @@ namespace MQ
 
         void basicConsume(const basicConsumeRequestPtr &req)
         {
-            if (_consumer || req->consumer_tag().empty() || !_host->existsQueue(req->queue_name()))
+            if (_consumer || req->consumer_tag().empty() || !_host->existsQueue(req->queue_name()) ||
+                (req->dead_letter() && req->auto_ack()))
                 return basicResponse(false, req->rid(), req->cid());
 
             // 回调不依赖信道对象；确认订阅后再投递已有消息。
@@ -195,10 +217,11 @@ namespace MQ
             basicResponse(static_cast<bool>(_consumer), req->rid(), req->cid());
             if (_consumer)
             {
+                _consumer->dead_letter = req->dead_letter();
                 _consumer->writable = [conn = _conn] {
                     return conn->connected() && conn->outputBuffer()->readableBytes() < 8 * 1024 * 1024;
                 };
-                schedule(_conn->getLoop(), _host, _cmp, _consumer->qname);
+                schedule(_conn->getLoop(), _host, _cmp, _consumer->qname, _consumer->dead_letter);
             }
         }
 
@@ -219,27 +242,30 @@ namespace MQ
             auto consumer = std::move(_consumer);
             _cmp->remove(consumer);
             if (auto queue = _host->queue(consumer->qname))
-                queue->requeue(consumer);
-            if (!_cmp->empty(consumer->qname))
-                schedule(_conn->getLoop(), _host, _cmp, consumer->qname);
+                queue->requeue(_conn->getLoop(), consumer);
+            if (!_cmp->empty(consumer->qname, consumer->dead_letter))
+                schedule(_conn->getLoop(), _host, _cmp, consumer->qname, consumer->dead_letter);
         }
 
     public:
         static void schedule(muduo::net::EventLoop *loop, const VirtualHost::ptr &host,
-                             const ConsumerManager::ptr &consumers, const std::string &name)
+                             const ConsumerManager::ptr &consumers, const std::string &name,
+                             bool dead = false)
         {
-            if (!consumers->markScheduled(name))
+            // 队列名不含 '/'，死信视图与普通视图可各挂一个投递任务。
+            const auto key = dead ? name + "/" : name;
+            if (!consumers->markScheduled(key))
                 return;
-            loop->queueInLoop([loop, host, consumers, name] {
-                consumers->clearScheduled(name);
+            loop->queueInLoop([loop, host, consumers, name, key, dead] {
+                consumers->clearScheduled(key);
                 auto queue = host->queue(name);
                 if (!queue)
                     return;
                 constexpr size_t kBatch = 64;
-                const auto count = std::min(queue->ready(), size_t{kBatch});
+                const auto count = std::min(queue->ready(dead), size_t{kBatch});
                 for (size_t i = 0; i < count; ++i)
                 {
-                    auto consumer = consumers->choose(name);
+                    auto consumer = consumers->choose(name, dead);
                     if (!consumer)
                         return;
                     auto delivery = queue->take(consumer);
@@ -261,7 +287,7 @@ namespace MQ
                     }
                 }
                 if (count == kBatch)
-                    schedule(loop, host, consumers, name);
+                    schedule(loop, host, consumers, name, dead);
             });
         }
 

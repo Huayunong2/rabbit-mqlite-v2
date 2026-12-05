@@ -116,6 +116,33 @@ inline bool DeliveryMode_Parse(
   return ::PROTOBUF_NAMESPACE_ID::internal::ParseNamedEnum<DeliveryMode>(
     DeliveryMode_descriptor(), name, value);
 }
+enum DeadReason : int {
+  DEAD_NONE = 0,
+  DEAD_TIMEOUT = 1,
+  DEAD_REJECTED = 2,
+  DEAD_DISCONNECTED = 3,
+  DeadReason_INT_MIN_SENTINEL_DO_NOT_USE_ = std::numeric_limits<int32_t>::min(),
+  DeadReason_INT_MAX_SENTINEL_DO_NOT_USE_ = std::numeric_limits<int32_t>::max()
+};
+bool DeadReason_IsValid(int value);
+constexpr DeadReason DeadReason_MIN = DEAD_NONE;
+constexpr DeadReason DeadReason_MAX = DEAD_DISCONNECTED;
+constexpr int DeadReason_ARRAYSIZE = DeadReason_MAX + 1;
+
+const ::PROTOBUF_NAMESPACE_ID::EnumDescriptor* DeadReason_descriptor();
+template<typename T>
+inline const std::string& DeadReason_Name(T enum_t_value) {
+  static_assert(::std::is_same<T, DeadReason>::value ||
+    ::std::is_integral<T>::value,
+    "Incorrect type passed to function DeadReason_Name.");
+  return ::PROTOBUF_NAMESPACE_ID::internal::NameOfEnum(
+    DeadReason_descriptor(), enum_t_value);
+}
+inline bool DeadReason_Parse(
+    ::PROTOBUF_NAMESPACE_ID::ConstStringParam name, DeadReason* value) {
+  return ::PROTOBUF_NAMESPACE_ID::internal::ParseNamedEnum<DeadReason>(
+    DeadReason_descriptor(), name, value);
+}
 // ===================================================================
 
 class BasicProperties final :
@@ -241,8 +268,10 @@ class BasicProperties final :
   enum : int {
     kIdFieldNumber = 1,
     kRoutingKeyFieldNumber = 3,
-    kDeliveryTagFieldNumber = 4,
     kDeliveryModeFieldNumber = 2,
+    kFailedDeliveriesFieldNumber = 5,
+    kDeliveryTagFieldNumber = 4,
+    kDeadReasonFieldNumber = 6,
   };
   // string id = 1;
   void clear_id();
@@ -272,6 +301,24 @@ class BasicProperties final :
   std::string* _internal_mutable_routing_key();
   public:
 
+  // .MQ.DeliveryMode delivery_mode = 2;
+  void clear_delivery_mode();
+  ::MQ::DeliveryMode delivery_mode() const;
+  void set_delivery_mode(::MQ::DeliveryMode value);
+  private:
+  ::MQ::DeliveryMode _internal_delivery_mode() const;
+  void _internal_set_delivery_mode(::MQ::DeliveryMode value);
+  public:
+
+  // uint32 failed_deliveries = 5;
+  void clear_failed_deliveries();
+  uint32_t failed_deliveries() const;
+  void set_failed_deliveries(uint32_t value);
+  private:
+  uint32_t _internal_failed_deliveries() const;
+  void _internal_set_failed_deliveries(uint32_t value);
+  public:
+
   // uint64 delivery_tag = 4;
   void clear_delivery_tag();
   uint64_t delivery_tag() const;
@@ -281,13 +328,13 @@ class BasicProperties final :
   void _internal_set_delivery_tag(uint64_t value);
   public:
 
-  // .MQ.DeliveryMode delivery_mode = 2;
-  void clear_delivery_mode();
-  ::MQ::DeliveryMode delivery_mode() const;
-  void set_delivery_mode(::MQ::DeliveryMode value);
+  // .MQ.DeadReason dead_reason = 6;
+  void clear_dead_reason();
+  ::MQ::DeadReason dead_reason() const;
+  void set_dead_reason(::MQ::DeadReason value);
   private:
-  ::MQ::DeliveryMode _internal_delivery_mode() const;
-  void _internal_set_delivery_mode(::MQ::DeliveryMode value);
+  ::MQ::DeadReason _internal_dead_reason() const;
+  void _internal_set_dead_reason(::MQ::DeadReason value);
   public:
 
   // @@protoc_insertion_point(class_scope:MQ.BasicProperties)
@@ -300,8 +347,10 @@ class BasicProperties final :
   struct Impl_ {
     ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr id_;
     ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr routing_key_;
-    uint64_t delivery_tag_;
     int delivery_mode_;
+    uint32_t failed_deliveries_;
+    uint64_t delivery_tag_;
+    int dead_reason_;
     mutable ::PROTOBUF_NAMESPACE_ID::internal::CachedSize _cached_size_;
   };
   union { Impl_ _impl_; };
@@ -758,6 +807,46 @@ inline void BasicProperties::set_delivery_mode(::MQ::DeliveryMode value) {
   // @@protoc_insertion_point(field_set:MQ.BasicProperties.delivery_mode)
 }
 
+// uint32 failed_deliveries = 5;
+inline void BasicProperties::clear_failed_deliveries() {
+  _impl_.failed_deliveries_ = 0u;
+}
+inline uint32_t BasicProperties::_internal_failed_deliveries() const {
+  return _impl_.failed_deliveries_;
+}
+inline uint32_t BasicProperties::failed_deliveries() const {
+  // @@protoc_insertion_point(field_get:MQ.BasicProperties.failed_deliveries)
+  return _internal_failed_deliveries();
+}
+inline void BasicProperties::_internal_set_failed_deliveries(uint32_t value) {
+  
+  _impl_.failed_deliveries_ = value;
+}
+inline void BasicProperties::set_failed_deliveries(uint32_t value) {
+  _internal_set_failed_deliveries(value);
+  // @@protoc_insertion_point(field_set:MQ.BasicProperties.failed_deliveries)
+}
+
+// .MQ.DeadReason dead_reason = 6;
+inline void BasicProperties::clear_dead_reason() {
+  _impl_.dead_reason_ = 0;
+}
+inline ::MQ::DeadReason BasicProperties::_internal_dead_reason() const {
+  return static_cast< ::MQ::DeadReason >(_impl_.dead_reason_);
+}
+inline ::MQ::DeadReason BasicProperties::dead_reason() const {
+  // @@protoc_insertion_point(field_get:MQ.BasicProperties.dead_reason)
+  return _internal_dead_reason();
+}
+inline void BasicProperties::_internal_set_dead_reason(::MQ::DeadReason value) {
+  
+  _impl_.dead_reason_ = value;
+}
+inline void BasicProperties::set_dead_reason(::MQ::DeadReason value) {
+  _internal_set_dead_reason(value);
+  // @@protoc_insertion_point(field_set:MQ.BasicProperties.dead_reason)
+}
+
 // uint64 delivery_tag = 4;
 inline void BasicProperties::clear_delivery_tag() {
   _impl_.delivery_tag_ = uint64_t{0u};
@@ -1179,6 +1268,11 @@ template <> struct is_proto_enum< ::MQ::DeliveryMode> : ::std::true_type {};
 template <>
 inline const EnumDescriptor* GetEnumDescriptor< ::MQ::DeliveryMode>() {
   return ::MQ::DeliveryMode_descriptor();
+}
+template <> struct is_proto_enum< ::MQ::DeadReason> : ::std::true_type {};
+template <>
+inline const EnumDescriptor* GetEnumDescriptor< ::MQ::DeadReason>() {
+  return ::MQ::DeadReason_descriptor();
 }
 
 PROTOBUF_NAMESPACE_CLOSE

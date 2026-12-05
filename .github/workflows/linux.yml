@@ -1,0 +1,37 @@
+name: Linux 构建与测试
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [release, sanitizer]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: 安装依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libboost-dev libprotobuf-dev protobuf-compiler libsqlite3-dev zlib1g-dev
+      - name: Release 回归
+        if: matrix.mode == 'release'
+        run: make -j2 test
+      - name: 地址与未定义行为检查
+        if: matrix.mode == 'sanitizer'
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          flags='-std=c++14 -pthread -O1 -g1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie'
+          make -C mqthird/muduo -j2 CXXFLAGS="$flags"
+          make -C mqserver -j2 CXXFLAGS="$flags"
+          make -C tests -j2 CXXFLAGS="$flags" test
